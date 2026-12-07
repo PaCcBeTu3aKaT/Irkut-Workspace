@@ -1,0 +1,15 @@
+подключить com.badlogic.gdx.graphics.Color
+подключить com.badlogic.gdx.graphics.glutils.ShapeRenderer
+
+пусть синий = новый Color(0.2f, 0.4f, 0.8f, 1f)
+пусть прозрачный = Color.valueOf("#A5D6A780")
+пусть оранжевый = Color.valueOf("FF8000")
+пусть вычисляемый = новый Color(0.1f + 0.1f, 0.4f, 0.8f, 1f)
+
+функция красить(отрисовщик ShapeRenderer) {
+    отрисовщик.setColor(0f, 1f, 0f, 1f)
+}
+
+функция изменить(цвет Color) {
+    цвет.set(1f, 0f, 0f, 0.5f)
+}

@@ -1,0 +1,5 @@
+подключить java.lang.Math
+
+вывести(Math.max(10, 25))
+вывести(Math.sqrt(9))
+вывести(Math.abs(-42))

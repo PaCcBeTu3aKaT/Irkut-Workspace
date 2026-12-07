@@ -1,0 +1,15 @@
+модуль демо.java
+подключить java.lang.Math
+подключить java.util.ArrayList
+подключить java.lang.System
+
+пусть большее = Math.max(10, 25)
+вывести(большее)
+вывести(Math.PI)
+
+пусть предметы = новый ArrayList()
+предметы.add("меч")
+предметы.add("щит")
+вывести(предметы.size())
+вывести(предметы.get(0))
+System.out.println("Прямой вызов Java API")
