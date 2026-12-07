@@ -45,6 +45,11 @@ public final class IrkutDiagnosticsJson {
         return new Result(success, List.copyOf(problems));
     }
 
+    public static Object parseMetadata(String json) {
+        if (json == null || json.length() > 16_000_000) throw new IllegalArgumentException("Invalid metadata length");
+        return new Reader(json).read();
+    }
+
     private static Map<?, ?> object(Object value) {
         if (!(value instanceof Map<?, ?> data)) {
             throw new IllegalArgumentException("Expected JSON object");

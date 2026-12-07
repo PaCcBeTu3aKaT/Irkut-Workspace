@@ -53,11 +53,30 @@ public final class IrkutCompletionContributor extends CompletionContributor {
                         String receiver = query.receiver();
                         int prefixStart = offset - query.prefix().length();
                         PsiElement prefixLeaf = prefixStart < file.getTextLength() ? file.findElementAt(prefixStart) : null;
-                        if (prefixLeaf != null && org.irkut.idea.smartinput.IrkutSmartInputResolver.importOwner(prefixLeaf) != null
-                                && org.irkut.idea.smartinput.IrkutSmartInputNames.hasCyrillic(query.prefix())) {
-                            IrkutSmartInputCompletion.add(result, file, offset, query.prefix(), null, Map.of(), true);
-                            result.restartCompletionWhenNothingMatches();
-                            return;
+                        int lineStart = text.lastIndexOf('\n', Math.max(-1, offset - 1)) + 1;
+                        String line = text.substring(lineStart, offset).stripLeading();
+                        if (line.startsWith("подключить ")) {
+                            String path = line.substring("подключить ".length()).strip();
+                            int dot = path.lastIndexOf('.');
+                            String parent = dot < 0 ? "" : path.substring(0, dot);
+                            String prefix = dot < 0 ? path : path.substring(dot + 1);
+                            String base = parent.isEmpty() ? "" : parent + ".";
+                            Set<String> children = new java.util.TreeSet<>(org.irkut.idea.sdk.IrkutSdkLibraryService.catalog(file.getProject()).importChildren(parent, prefix));
+                            for (var library : IrkutLibrary.classes()) {
+                                String qualified = library.qualifiedName();
+                                if (!qualified.startsWith(base + prefix)) continue;
+                                String rest = qualified.substring(base.length());
+                                int next = rest.indexOf('.');
+                                children.add(next < 0 ? rest : rest.substring(0, next));
+                            }
+                            var imports = result.withPrefixMatcher(prefix);
+                            for (String child : children)
+                                imports.addElement(LookupElementBuilder.create(child).withTypeText(IrkutBundle.message("completion.library")));
+                            if (org.irkut.idea.smartinput.IrkutSmartInputNames.hasCyrillic(query.prefix())) {
+                                IrkutSmartInputCompletion.add(result, file, offset, query.prefix(), null, Map.of(), true);
+                                result.restartCompletionWhenNothingMatches();
+                                return;
+                            }
                         }
                         if (query.afterDot() && receiver == null) {
                             IrkutSmartInputCompletion.add(result, file, offset, query.prefix(), null, Map.of(), parameters.getInvocationCount() > 0);
@@ -95,6 +114,18 @@ public final class IrkutCompletionContributor extends CompletionContributor {
                                     if (query.prefix().length() < 2 || !IrkutLibraryContext.canImport(text, offset)) continue;
                                     item = item.withTailText(IrkutBundle.message("completion.import"), true).withInsertHandler((ctx, selected) ->
                                             IrkutLibraryContext.insertImport(ctx, library.qualifiedName()));
+                                }
+                                suggestions.addElement(item);
+                            }
+                            var catalog = org.irkut.idea.sdk.IrkutSdkLibraryService.catalog(file.getProject());
+                            for (var type : catalog.types().values()) {
+                                if (names.contains(type.name()) || IrkutLibrary.find(type.qualifiedName()) != null || !type.name().startsWith(query.prefix())) continue;
+                                boolean imported = imports.contains(type.qualifiedName()) || imports.contains(type.packageName() + ".*");
+                                var item = LookupElementBuilder.create(type.name()).withTypeText(type.packageName());
+                                if (!imported) {
+                                    if (query.prefix().length() < 2 || !IrkutLibraryContext.canImport(text, offset)) continue;
+                                    item = item.withTailText(IrkutBundle.message("completion.import"), true).withInsertHandler((ctx, selected) ->
+                                            IrkutLibraryContext.insertImport(ctx, type.qualifiedName()));
                                 }
                                 suggestions.addElement(item);
                             }

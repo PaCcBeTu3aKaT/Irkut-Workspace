@@ -109,7 +109,9 @@ public final class IrkutProjectSymbols {
     }
 
     public static boolean hasImportTarget(PsiFile context, String path) {
-        if (org.irkut.idea.library.IrkutLibrary.classes().stream().anyMatch(c -> c.qualifiedName().equals(path))) return true;
+        if (org.irkut.idea.sdk.IrkutSdkLibraryService.catalog(context.getProject()).hasTarget(path)) return true;
+        if (org.irkut.idea.library.IrkutLibrary.classes().stream().anyMatch(c -> c.qualifiedName().equals(path)
+                || path.equals(c.module() + ".*"))) return true;
         int dot = path.lastIndexOf('.');
         if (dot < 0) return false;
         String module = path.substring(0, dot), name = path.substring(dot + 1);
@@ -127,6 +129,7 @@ public final class IrkutProjectSymbols {
 
     public static boolean hasImportPrefix(PsiFile context, String prefix) {
         if (hasImportTarget(context, prefix)) return true;
+        if (org.irkut.idea.sdk.IrkutSdkLibraryService.catalog(context.getProject()).hasPrefix(prefix)) return true;
         if (org.irkut.idea.library.IrkutLibrary.classes().stream().anyMatch(c -> c.qualifiedName().startsWith(prefix))) return true;
         List<PsiFile> sources = new ArrayList<>(projectFiles(context));
         sources.add(context);
