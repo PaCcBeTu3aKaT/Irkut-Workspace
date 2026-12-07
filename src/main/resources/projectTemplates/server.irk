@@ -1,0 +1,14 @@
+подключить com.sun.net.httpserver.HttpServer
+подключить com.sun.net.httpserver.HttpExchange
+подключить java.net.InetSocketAddress
+подключить java.nio.charset.StandardCharsets
+
+пусть сервер = HttpServer.create(новый InetSocketAddress("127.0.0.1", 8080), 0)
+сервер?.createContext("/", (запрос: HttpExchange) -> {
+    запрос.getResponseHeaders()?.set("Content-Type", "text/plain; charset=UTF-8")
+    запрос.sendResponseHeaders(200, 0)
+    запрос.getResponseBody()?.write("Привет, Иркут!".getBytes(StandardCharsets.UTF_8))
+    запрос.close()
+})
+сервер?.start()
+вывести("http://127.0.0.1:8080")

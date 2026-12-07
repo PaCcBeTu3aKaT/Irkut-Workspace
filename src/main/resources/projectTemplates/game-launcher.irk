@@ -1,0 +1,5 @@
+пусть настройки = новый Lwjgl3ApplicationConfiguration()
+настройки.setTitle("Иркут — libGDX")
+настройки.setWindowedMode(800, 600)
+настройки.useVsync(истина)
+пусть приложение = новый Lwjgl3Application(новый Игра(), настройки)

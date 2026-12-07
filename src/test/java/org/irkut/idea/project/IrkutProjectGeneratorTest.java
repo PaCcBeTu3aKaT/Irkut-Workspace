@@ -76,6 +76,67 @@ public class IrkutProjectGeneratorTest {
         assertTrue(Files.readString(root.resolve("settings.gradle.kts")).contains("includeBuild("));
         assertTrue(Files.readString(root.resolve("build.gradle.kts")).contains("JavaLanguageVersion.of(27)"));
         assertFalse(Files.exists(root.resolve("irk.lock")));
+        assertTrue(Files.isRegularFile(root.resolve("gradlew")));
+        assertTrue(Files.isRegularFile(root.resolve("gradlew.bat")));
+        assertTrue(Files.isRegularFile(root.resolve("gradle/wrapper/gradle-wrapper.jar")));
+        assertTrue(Files.readString(root.resolve("gradle/wrapper/gradle-wrapper.properties")).contains("gradle-9.8.2-bin.zip"));
+        try (var wrapper = new java.util.jar.JarFile(root.resolve("gradle/wrapper/gradle-wrapper.jar").toFile())) {
+            assertNotNull(wrapper.getJarEntry("org/gradle/wrapper/GradleWrapperMain.class"));
+        }
+    }
+
+    @Test public void generatesSpecializedPresets() throws IOException {
+        Path sdk = temp.newFolder().toPath();
+        Files.createDirectories(sdk.resolve("dist"));
+        Files.createDirectories(sdk.resolve("gradle-plugin"));
+        Files.createFile(sdk.resolve("dist/irkut-compiler.jar"));
+        Files.createFile(sdk.resolve("gradle-plugin/build.gradle.kts"));
+        var cases = java.util.Map.of(
+                IrkutProjectGenerator.Kind.JAVAFX, "org.openjfx:javafx-controls",
+                IrkutProjectGenerator.Kind.GAME_2D, "gdx-backend-lwjgl3:1.14.2",
+                IrkutProjectGenerator.Kind.GAME_3D, "gdx-backend-lwjgl3:1.14.2",
+                IrkutProjectGenerator.Kind.SCIENCE, "commons-math3:3.6.1");
+        for (var entry : cases.entrySet()) {
+            var kind = entry.getKey();
+            assertTrue(kind.requiresGradle());
+            var project = temp.newFolder().toPath();
+            var options = new IrkutProjectGenerator.Options("Тест", kind, IrkutProjectGenerator.Build.GRADLE, true, sdk);
+            IrkutProjectGenerator.generate(project, options);
+            assertTrue(Files.readString(project.resolve("build.gradle.kts")).contains(entry.getValue()));
+            assertTrue(Files.readString(project.resolve("irk.toml")).contains("kind = \"application\""));
+            var source = Files.readString(project.resolve("src/main/irk/main.irk"));
+            assertFalse(source.isBlank());
+            if (kind == IrkutProjectGenerator.Kind.GAME_2D || kind == IrkutProjectGenerator.Kind.GAME_3D) {
+                assertTrue(source.startsWith("подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application\n"));
+                assertTrue(source.contains("новый Lwjgl3Application(новый Игра(), настройки)"));
+            }
+            assertThrows(IllegalArgumentException.class, () -> IrkutProjectGenerator.files(
+                    new IrkutProjectGenerator.Options("Тест", kind, IrkutProjectGenerator.Build.STANDALONE, true, sdk)));
+        }
+    }
+
+    @Test public void generatesServerWithoutExternalDependencies() throws IOException {
+        Path root = temp.newFolder().toPath();
+        IrkutProjectGenerator.generate(root, options("Сервер", IrkutProjectGenerator.Kind.SERVER, true));
+        var source = Files.readString(root.resolve("src/main/irk/main.irk"));
+        assertTrue(source.contains("HttpServer.create"));
+        assertTrue(source.contains("127.0.0.1"));
+        assertFalse(Files.exists(root.resolve("build.gradle.kts")));
+        assertFalse(Files.exists(root.resolve("gradlew")));
+    }
+
+    @Test public void wrapperCollisionDoesNotCreateProjectFiles() throws IOException {
+        Path root = temp.newFolder().toPath();
+        Path sdk = temp.newFolder().toPath();
+        Files.createDirectories(sdk.resolve("dist"));
+        Files.createDirectories(sdk.resolve("gradle-plugin"));
+        Files.createFile(sdk.resolve("dist/irkut-compiler.jar"));
+        Files.createFile(sdk.resolve("gradle-plugin/build.gradle.kts"));
+        Files.writeString(root.resolve("gradlew"), "original");
+        var options = new IrkutProjectGenerator.Options("Тест", IrkutProjectGenerator.Kind.APPLICATION, IrkutProjectGenerator.Build.GRADLE, true, sdk);
+        assertThrows(IOException.class, () -> IrkutProjectGenerator.generate(root, options));
+        assertEquals("original", Files.readString(root.resolve("gradlew")));
+        assertFalse(Files.exists(root.resolve("irk.toml")));
     }
 
     private static IrkutProjectGenerator.Options options(String name, IrkutProjectGenerator.Kind kind, boolean sample) {

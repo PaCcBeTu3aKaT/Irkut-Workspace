@@ -40,7 +40,8 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
     @Override public @NotNull NewProjectWizardStep createStep(@NotNull NewProjectWizardStep parent) { return new Step(parent); }
 
     private static final class Step extends AbstractNewProjectWizardStep {
-        private final JComboBox<String> kind = new JComboBox<>(new String[]{msg("wizard.console"), msg("wizard.library")});
+        private final JComboBox<String> kind = new JComboBox<>(new String[]{msg("wizard.console"), msg("wizard.library"),
+                msg("wizard.javafx"), msg("wizard.game2d"), msg("wizard.game3d"), msg("wizard.science"), msg("wizard.server")});
         private final JComboBox<String> build = new JComboBox<>(new String[]{msg("wizard.standalone"), "Gradle"});
         private final TextFieldWithBrowseButton sdk = new TextFieldWithBrowseButton();
         private final TextFieldWithBrowseButton java = new TextFieldWithBrowseButton();
@@ -66,6 +67,16 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
             }
             gradle.setEnabled(false);
             build.addActionListener(event -> gradle.setEnabled(build.getSelectedIndex() == 1));
+            kind.addActionListener(event -> {
+                boolean required = selectedKind().requiresGradle();
+                if (required) build.setSelectedIndex(1);
+                build.setEnabled(!required);
+                gradle.setEnabled(build.getSelectedIndex() == 1);
+            });
+        }
+
+        private IrkutProjectGenerator.Kind selectedKind() {
+            return IrkutProjectGenerator.Kind.values()[kind.getSelectedIndex()];
         }
 
         @Override public void setupUI(@NotNull Panel builder) {
@@ -82,7 +93,7 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
             if (base == null) throw new IllegalStateException("Project directory is unavailable");
             Path root = Path.of(base);
             Path sdkRoot = sdk.getText().isBlank() ? null : Path.of(sdk.getText().strip());
-            var selectedKind = kind.getSelectedIndex() == 0 ? IrkutProjectGenerator.Kind.APPLICATION : IrkutProjectGenerator.Kind.LIBRARY;
+            var selectedKind = selectedKind();
             var selectedBuild = build.getSelectedIndex() == 0 ? IrkutProjectGenerator.Build.STANDALONE : IrkutProjectGenerator.Build.GRADLE;
             if (!sdk.getText().isBlank() && IrkutCompilerLocator.find(base, sdk.getText()) == null)
                 throw new IllegalArgumentException(msg("wizard.invalid.sdk"));

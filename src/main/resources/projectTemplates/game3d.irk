@@ -1,0 +1,42 @@
+подключить com.badlogic.gdx.ApplicationAdapter
+подключить com.badlogic.gdx.graphics.PerspectiveCamera
+подключить com.badlogic.gdx.graphics.g3d.Model
+подключить com.badlogic.gdx.graphics.g3d.ModelBatch
+подключить com.badlogic.gdx.graphics.g3d.ModelInstance
+подключить com.badlogic.gdx.graphics.g3d.Material
+подключить com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
+подключить com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
+подключить com.badlogic.gdx.graphics.VertexAttributes.Usage
+подключить com.badlogic.gdx.graphics.Color
+подключить com.badlogic.gdx.utils.ScreenUtils
+
+класс Игра наследует ApplicationAdapter {
+    приватный перем камера: PerspectiveCamera? = пусто
+    приватный перем пакет: ModelBatch? = пусто
+    приватный перем модель: Model? = пусто
+    приватный перем объект: ModelInstance? = пусто
+    переопределить функция create(): ничего {
+        пусть c = новый PerspectiveCamera(67.0f, 800.0f, 600.0f)
+        c.position.set(3.0f, 3.0f, 3.0f)
+        c.lookAt(0.0f, 0.0f, 0.0f)
+        c.near = 0.1f
+        c.far = 100.0f
+        c.update()
+        камера = c
+        пакет = новый ModelBatch()
+        пусть материал = новый Material(ColorAttribute.createDiffuse(Color.GREEN))
+        пусть m = новый ModelBuilder().createBox(1.0f, 1.0f, 1.0f, материал, Usage.Position | Usage.Normal)
+        модель = m
+        объект = новый ModelInstance(m)
+    }
+    переопределить функция render(): ничего {
+        ScreenUtils.clear(0.08f, 0.12f, 0.16f, 1.0f, истина)
+        пакет?.begin(камера)
+        пакет?.render(объект)
+        пакет?.end()
+    }
+    переопределить функция dispose(): ничего {
+        модель?.dispose()
+        пакет?.dispose()
+    }
+}

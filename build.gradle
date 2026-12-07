@@ -62,3 +62,9 @@ tasks.named('buildPlugin').configure {
         logger.lifecycle("Irkut plugin ZIP: " + archiveFile.get().asFile.absolutePath)
     }
 }
+
+tasks.named('processResources') {
+    from('gradlew') { into 'projectTemplates/gradle' }
+    from('gradlew.bat') { into 'projectTemplates/gradle' }
+    from('gradle/wrapper') { into 'projectTemplates/gradle/gradle/wrapper' }
+}

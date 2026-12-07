@@ -16,7 +16,7 @@
         <p>Russian and English plugin interface. Requires a separate Irkut SDK and JDK 27 for compiler operations. The plugin itself targets Java 21.</p>
     ]]></description>
     <change-notes><![CDATA[
-        <p>1.1.0 — мастер проекта, шаблоны исходников, выбор SDK и системы сборки; проверка и прямая публикация установочного ZIP.</p>
+        <p>1.1.0 — семь профилей проектов, шаблоны исходников, выбор SDK и системы сборки, Gradle Wrapper; проверка и прямая публикация установочного ZIP.</p>
         <p>Умный ввод: автоматический вызов подсказок, поддержка последовательности неверно набранных сегментов Java-импорта и стандартных Java-пакетов без настроенного SDK.</p>
     ]]></change-notes>
     <idea-version since-build="252"/>

@@ -1,0 +1,7 @@
+подключить org.apache.commons.math3.stat.descriptive.DescriptiveStatistics
+
+пусть статистика = новый DescriptiveStatistics()
+статистика.addValue(2.0)
+статистика.addValue(4.0)
+статистика.addValue(6.0)
+вывести(статистика.getMean())
