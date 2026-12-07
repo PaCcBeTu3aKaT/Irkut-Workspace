@@ -1,0 +1,16 @@
+подключить javafx.application.Application
+подключить javafx.stage.Stage
+подключить javafx.scene.Scene
+подключить javafx.scene.control.Label
+подключить javafx.scene.layout.StackPane
+
+класс Приложение наследует Application {
+    переопределить функция start(сцена: Stage): ничего {
+        пусть корень = новый StackPane()
+        корень.getChildren()?.add(новый Label("Привет, Иркут!"))
+        сцена.setScene(новый Scene(корень, 640.0, 360.0))
+        сцена.setTitle("Иркут — JavaFX")
+        сцена.show()
+    }
+}
+Application.launch(Приложение.class)

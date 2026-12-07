@@ -1,3 +1,5 @@
+подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
+подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 подключить com.badlogic.gdx.ApplicationAdapter
 подключить com.badlogic.gdx.graphics.PerspectiveCamera
 подключить com.badlogic.gdx.graphics.g3d.Model
@@ -16,18 +18,18 @@
     приватный перем модель: Model? = пусто
     приватный перем объект: ModelInstance? = пусто
     переопределить функция create(): ничего {
-        пусть c = новый PerspectiveCamera(67.0f, 800.0f, 600.0f)
-        c.position.set(3.0f, 3.0f, 3.0f)
-        c.lookAt(0.0f, 0.0f, 0.0f)
-        c.near = 0.1f
-        c.far = 100.0f
-        c.update()
-        камера = c
+        пусть камера_объект = новый PerspectiveCamera(67.0f, 800.0f, 600.0f)
+        камера_объект.position.set(3.0f, 3.0f, 3.0f)
+        камера_объект.lookAt(0.0f, 0.0f, 0.0f)
+        камера_объект.near = 0.1f
+        камера_объект.far = 100.0f
+        камера_объект.update()
+        камера = камера_объект
         пакет = новый ModelBatch()
         пусть материал = новый Material(ColorAttribute.createDiffuse(Color.GREEN))
-        пусть m = новый ModelBuilder().createBox(1.0f, 1.0f, 1.0f, материал, Usage.Position | Usage.Normal)
-        модель = m
-        объект = новый ModelInstance(m)
+        пусть меш = новый ModelBuilder().createBox(1.0f, 1.0f, 1.0f, материал, Usage.Position | Usage.Normal)
+        модель = меш
+        объект = новый ModelInstance(меш)
     }
     переопределить функция render(): ничего {
         ScreenUtils.clear(0.08f, 0.12f, 0.16f, 1.0f, истина)
@@ -40,3 +42,9 @@
         пакет?.dispose()
     }
 }
+
+пусть настройки = новый Lwjgl3ApplicationConfiguration()
+настройки.setTitle("Иркут — libGDX")
+настройки.setWindowedMode(800, 600)
+настройки.useVsync(истина)
+пусть приложение = новый Lwjgl3Application(новый Игра(), настройки)

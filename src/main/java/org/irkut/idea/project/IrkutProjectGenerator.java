@@ -18,7 +18,39 @@ public final class IrkutProjectGenerator {
     }
     public enum Build { STANDALONE, GRADLE }
 
-    public record Options(String name, Kind kind, Build build, boolean sample, Path sdk) {}
+    public enum Naming { RUSSIAN, ENGLISH }
+    public enum Layout { MINIMAL, EXTENDED }
+
+    public record Options(String name, Kind kind, Build build, boolean sample, Path sdk,
+                          Naming naming, Layout layout, boolean tests, boolean readme) {
+        public Options(String name, Kind kind, Build build, boolean sample, Path sdk) {
+            this(name, kind, build, sample, sdk, Naming.ENGLISH, Layout.MINIMAL, sample, true);
+        }
+        public Options {
+            java.util.Objects.requireNonNull(kind);
+            java.util.Objects.requireNonNull(build);
+            java.util.Objects.requireNonNull(naming);
+            java.util.Objects.requireNonNull(layout);
+        }
+    }
+
+    public static String entryPath(Options options) {
+        return "src/main/irk/" + (options.naming() == Naming.RUSSIAN ? "главная.irk" : "main.irk");
+    }
+
+    private static String libraryPath(Options options) {
+        return "src/main/irk/" + (options.naming() == Naming.RUSSIAN ? "Пример.irk" : "Example.irk");
+    }
+
+    private static String testStem(Options options) {
+        return "src/test/irk/" + (options.naming() == Naming.RUSSIAN ? "пример" : "example");
+    }
+
+    public static List<String> directories(Options options) {
+        var dirs = new java.util.ArrayList<>(List.of("src/main/irk", "src/main/resources", "src/test/irk"));
+        dirs.addAll(IrkutProjectPreset.directories(options));
+        return List.copyOf(dirs);
+    }
 
     private static final List<String> WRAPPER_FILES = List.of(
             "gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties");
@@ -37,7 +69,7 @@ public final class IrkutProjectGenerator {
         StringBuilder manifest = new StringBuilder("[project]\nname = \"").append(name)
                 .append("\"\nversion = \"0.1.0\"\nkind = \"").append(app ? "application" : "library")
                 .append("\"\n\n[build]\ntarget = \"jvm\"\njvm_target = 27\n");
-        if (app) manifest.append("entry = \"src/main/irk/main.irk\"\n");
+        if (app) manifest.append("entry = \"").append(entryPath(options)).append("\"\n");
         manifest.append(IrkutProjectPreset.manifestExtras(options.kind()));
         if (gradle) {
             Path sdk = options.sdk();
@@ -72,11 +104,17 @@ public final class IrkutProjectGenerator {
         }
         files.put("irk.toml", manifest.toString());
         files.put(".gitignore", ".idea/\n*.iml\n.gradle/\n.irkut/\nbuild/\nout/\n");
-        if (options.sample()) {
-            String source = IrkutProjectPreset.imports(options.kind()) + IrkutProjectPreset.source(options.kind());
-            files.put(app ? "src/main/irk/main.irk" : "src/main/irk/Пример.irk", source);
-            files.put("src/test/irk/пример.irk", "вывести(2 + 2)\n");
-            files.put("src/test/irk/пример.stdout", "4\n");
+        if (options.sample()) files.put(app ? entryPath(options) : libraryPath(options), IrkutProjectPreset.source(options));
+        if (options.tests()) {
+            files.put(testStem(options) + ".irk", IrkutProjectPreset.testSource());
+            files.put(testStem(options) + ".stdout", IrkutProjectPreset.testOutput());
+        }
+        if (options.readme()) {
+            String command = gradle ? "./gradlew build" : "irkut build";
+            String text = options.naming() == Naming.RUSSIAN
+                    ? "# " + name + "\n\nПрофиль: " + IrkutProjectPreset.profile(options.kind()) + "\n\nJDK 27, Иркут SDK.\n\nСборка: " + command + "\n"
+                    : "# " + name + "\n\nProfile: " + IrkutProjectPreset.profile(options.kind()) + "\n\nJDK 27, Irkut SDK.\n\nBuild: " + command + "\n";
+            files.put("README.md", text);
         }
         return java.util.Collections.unmodifiableMap(files);
     }
@@ -84,11 +122,11 @@ public final class IrkutProjectGenerator {
     public static void generate(Path directory, Options options) throws IOException {
         Path root = directory.toAbsolutePath().normalize();
         Map<String, String> files = files(options);
-        List<String> dirs = List.of("src/main/irk", "src/main/resources", "src/test/irk");
+        List<String> dirs = directories(options);
         for (String relative : dirs) checkPath(root, root.resolve(relative), false);
         for (String relative : files.keySet()) {
             Path target = root.resolve(relative);
-            if (relative.equals(".gitignore") && Files.isRegularFile(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+            if (optionalExisting(relative, target)) continue;
             checkPath(root, target, true);
         }
         Map<String, byte[]> wrapper = options.build() == Build.GRADLE ? wrapperFiles() : Map.of();
@@ -97,7 +135,7 @@ public final class IrkutProjectGenerator {
         for (String relative : dirs) Files.createDirectories(root.resolve(relative));
         for (var entry : files.entrySet()) {
             Path file = root.resolve(entry.getKey());
-            if (entry.getKey().equals(".gitignore") && Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+            if (optionalExisting(entry.getKey(), file)) continue;
             Files.createDirectories(file.getParent());
             Files.writeString(file, entry.getValue(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         }
@@ -111,6 +149,11 @@ public final class IrkutProjectGenerator {
                 Files.setPosixFilePermissions(file, permissions);
             }
         }
+    }
+
+    private static boolean optionalExisting(String relative, Path file) {
+        return (relative.equals(".gitignore") || relative.equals("README.md"))
+                && Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS);
     }
 
     private static Map<String, byte[]> wrapperFiles() throws IOException {

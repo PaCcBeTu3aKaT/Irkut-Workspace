@@ -21,7 +21,7 @@ public class IrkutProjectGeneratorTest {
         assertTrue(manifest.contains("jvm_target = 27"));
         assertTrue(manifest.contains("entry = \"src/main/irk/main.irk\""));
         assertTrue(Files.isRegularFile(root.resolve("src/main/irk/main.irk")));
-        assertEquals("4\n", Files.readString(root.resolve("src/test/irk/пример.stdout")));
+        assertEquals("4\n", Files.readString(root.resolve("src/test/irk/example.stdout")));
     }
 
     @Test public void generatesLibraryWithoutEntry() throws IOException {
@@ -30,7 +30,7 @@ public class IrkutProjectGeneratorTest {
         String manifest = Files.readString(root.resolve("irk.toml"));
         assertTrue(manifest.contains("kind = \"library\""));
         assertFalse(manifest.contains("entry ="));
-        assertTrue(Files.isRegularFile(root.resolve("src/main/irk/Пример.irk")));
+        assertTrue(Files.isRegularFile(root.resolve("src/main/irk/Example.irk")));
     }
 
     @Test public void createsEmptyLayoutWithoutSample() throws IOException {
@@ -108,7 +108,7 @@ public class IrkutProjectGeneratorTest {
             assertFalse(source.isBlank());
             if (kind == IrkutProjectGenerator.Kind.GAME_2D || kind == IrkutProjectGenerator.Kind.GAME_3D) {
                 assertTrue(source.startsWith("подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application\n"));
-                assertTrue(source.contains("новый Lwjgl3Application(новый Игра(), настройки)"));
+                assertTrue(source.contains("новый Lwjgl3Application(новый Game(), configuration)"));
             }
             assertThrows(IllegalArgumentException.class, () -> IrkutProjectGenerator.files(
                     new IrkutProjectGenerator.Options("Тест", kind, IrkutProjectGenerator.Build.STANDALONE, true, sdk)));
@@ -137,6 +137,72 @@ public class IrkutProjectGeneratorTest {
         assertThrows(IOException.class, () -> IrkutProjectGenerator.generate(root, options));
         assertEquals("original", Files.readString(root.resolve("gradlew")));
         assertFalse(Files.exists(root.resolve("irk.toml")));
+    }
+
+    @Test public void russianNamesKeepToolchainRoots() throws IOException {
+        Path root = temp.newFolder().toPath();
+        var options = new IrkutProjectGenerator.Options("Тест", IrkutProjectGenerator.Kind.APPLICATION,
+                IrkutProjectGenerator.Build.STANDALONE, true, null,
+                IrkutProjectGenerator.Naming.RUSSIAN, IrkutProjectGenerator.Layout.MINIMAL, true, true);
+        IrkutProjectGenerator.generate(root, options);
+        assertTrue(Files.isRegularFile(root.resolve("src/main/irk/главная.irk")));
+        assertTrue(Files.isRegularFile(root.resolve("src/test/irk/пример.stdout")));
+        assertTrue(Files.readString(root.resolve("irk.toml")).contains("entry = \"src/main/irk/главная.irk\""));
+        assertFalse(Files.exists(root.resolve("src/main/irk/main.irk")));
+        assertTrue(Files.isDirectory(root.resolve("src/main/resources")));
+    }
+
+    @Test public void bothLanguagesAndLayoutsForEveryProfile() throws IOException {
+        Path sdk = temp.newFolder().toPath();
+        Files.createDirectories(sdk.resolve("dist"));
+        Files.createDirectories(sdk.resolve("gradle-plugin"));
+        Files.createFile(sdk.resolve("dist/irkut-compiler.jar"));
+        Files.createFile(sdk.resolve("gradle-plugin/build.gradle.kts"));
+        for (var kind : IrkutProjectGenerator.Kind.values()) {
+            for (var language : IrkutProjectGenerator.Naming.values()) {
+                for (var layout : IrkutProjectGenerator.Layout.values()) {
+                    Path root = temp.newFolder().toPath();
+                    var build = kind.requiresGradle() ? IrkutProjectGenerator.Build.GRADLE : IrkutProjectGenerator.Build.STANDALONE;
+                    var options = new IrkutProjectGenerator.Options("Project", kind, build, true, sdk,
+                            language, layout, false, false);
+                    IrkutProjectGenerator.generate(root, options);
+                    for (String dir : IrkutProjectGenerator.directories(options))
+                        assertTrue(dir, Files.isDirectory(root.resolve(dir)));
+                    boolean russian = language == IrkutProjectGenerator.Naming.RUSSIAN;
+                    String path = kind == IrkutProjectGenerator.Kind.LIBRARY
+                            ? "src/main/irk/" + (russian ? "Пример.irk" : "Example.irk")
+                            : IrkutProjectGenerator.entryPath(options);
+                    var source = Files.readString(root.resolve(path));
+                    assertFalse(source.isBlank());
+                    assertFalse(Files.exists(root.resolve("README.md")));
+                    assertFalse(Files.exists(root.resolve("src/test/irk/example.irk")));
+                    assertFalse(Files.exists(root.resolve("src/test/irk/пример.irk")));
+                    if (kind == IrkutProjectGenerator.Kind.GAME_2D || kind == IrkutProjectGenerator.Kind.GAME_3D) {
+                        assertTrue(source.contains(russian ? "класс Игра" : "класс Game"));
+                        assertTrue(source.contains("подключить com.badlogic.gdx.ApplicationAdapter"));
+                        assertEquals(layout == IrkutProjectGenerator.Layout.EXTENDED,
+                                Files.isDirectory(root.resolve("src/main/resources/" + (russian ? "текстуры" : "textures"))));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test public void extendedScienceRussianResultsAndIndependentTestOption() throws IOException {
+        Path sdk = temp.newFolder().toPath();
+        Files.createDirectories(sdk.resolve("dist"));
+        Files.createDirectories(sdk.resolve("gradle-plugin"));
+        Files.createFile(sdk.resolve("dist/irkut-compiler.jar"));
+        Files.createFile(sdk.resolve("gradle-plugin/build.gradle.kts"));
+        Path root = temp.newFolder().toPath();
+        var options = new IrkutProjectGenerator.Options("Тест", IrkutProjectGenerator.Kind.SCIENCE,
+                IrkutProjectGenerator.Build.GRADLE, false, sdk, IrkutProjectGenerator.Naming.RUSSIAN,
+                IrkutProjectGenerator.Layout.EXTENDED, true, true);
+        IrkutProjectGenerator.generate(root, options);
+        assertTrue(Files.isDirectory(root.resolve("результаты/графики")));
+        assertTrue(Files.isDirectory(root.resolve("src/main/resources/наборы_данных")));
+        assertTrue(Files.isRegularFile(root.resolve("src/test/irk/пример.irk")));
+        assertFalse(Files.exists(root.resolve("src/main/irk/главная.irk")));
     }
 
     private static IrkutProjectGenerator.Options options(String name, IrkutProjectGenerator.Kind kind, boolean sample) {

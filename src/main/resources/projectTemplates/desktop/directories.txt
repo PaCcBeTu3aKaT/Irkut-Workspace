@@ -1,0 +1,10 @@
+src/main/irk/controllers|src/main/irk/контроллеры
+src/main/irk/models|src/main/irk/модели
+src/main/irk/views|src/main/irk/представления
+src/main/irk/services|src/main/irk/службы
+src/main/resources/forms|src/main/resources/формы
+src/main/resources/styles|src/main/resources/стили
+src/main/resources/images|src/main/resources/изображения
+src/main/resources/icons|src/main/resources/значки
+src/main/resources/fonts|src/main/resources/шрифты
+src/main/resources/localization|src/main/resources/локализация

@@ -1,0 +1,50 @@
+подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
+подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
+подключить com.badlogic.gdx.ApplicationAdapter
+подключить com.badlogic.gdx.graphics.PerspectiveCamera
+подключить com.badlogic.gdx.graphics.g3d.Model
+подключить com.badlogic.gdx.graphics.g3d.ModelBatch
+подключить com.badlogic.gdx.graphics.g3d.ModelInstance
+подключить com.badlogic.gdx.graphics.g3d.Material
+подключить com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
+подключить com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
+подключить com.badlogic.gdx.graphics.VertexAttributes.Usage
+подключить com.badlogic.gdx.graphics.Color
+подключить com.badlogic.gdx.utils.ScreenUtils
+
+класс Game наследует ApplicationAdapter {
+    приватный перем camera: PerspectiveCamera? = пусто
+    приватный перем batch: ModelBatch? = пусто
+    приватный перем model: Model? = пусто
+    приватный перем instance: ModelInstance? = пусто
+    переопределить функция create(): ничего {
+        пусть cameraObject = новый PerspectiveCamera(67.0f, 800.0f, 600.0f)
+        cameraObject.position.set(3.0f, 3.0f, 3.0f)
+        cameraObject.lookAt(0.0f, 0.0f, 0.0f)
+        cameraObject.near = 0.1f
+        cameraObject.far = 100.0f
+        cameraObject.update()
+        camera = cameraObject
+        batch = новый ModelBatch()
+        пусть material = новый Material(ColorAttribute.createDiffuse(Color.GREEN))
+        пусть mesh = новый ModelBuilder().createBox(1.0f, 1.0f, 1.0f, material, Usage.Position | Usage.Normal)
+        model = mesh
+        instance = новый ModelInstance(mesh)
+    }
+    переопределить функция render(): ничего {
+        ScreenUtils.clear(0.08f, 0.12f, 0.16f, 1.0f, истина)
+        batch?.begin(camera)
+        batch?.render(instance)
+        batch?.end()
+    }
+    переопределить функция dispose(): ничего {
+        model?.dispose()
+        batch?.dispose()
+    }
+}
+
+пусть configuration = новый Lwjgl3ApplicationConfiguration()
+configuration.setTitle("Иркут — libGDX")
+configuration.setWindowedMode(800, 600)
+configuration.useVsync(истина)
+пусть application = новый Lwjgl3Application(новый Game(), configuration)

@@ -1,3 +1,5 @@
+подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
+подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 подключить com.badlogic.gdx.ApplicationAdapter
 подключить com.badlogic.gdx.graphics.glutils.ShapeRenderer
 подключить com.badlogic.gdx.graphics.glutils.ShapeRenderer.ShapeType
@@ -19,3 +21,9 @@
         фигуры?.dispose()
     }
 }
+
+пусть настройки = новый Lwjgl3ApplicationConfiguration()
+настройки.setTitle("Иркут — libGDX")
+настройки.setWindowedMode(800, 600)
+настройки.useVsync(истина)
+пусть приложение = новый Lwjgl3Application(новый Игра(), настройки)

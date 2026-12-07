@@ -1,0 +1,29 @@
+подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
+подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
+подключить com.badlogic.gdx.ApplicationAdapter
+подключить com.badlogic.gdx.graphics.glutils.ShapeRenderer
+подключить com.badlogic.gdx.graphics.glutils.ShapeRenderer.ShapeType
+подключить com.badlogic.gdx.utils.ScreenUtils
+
+класс Game наследует ApplicationAdapter {
+    приватный перем shapes: ShapeRenderer? = пусто
+    переопределить функция create(): ничего {
+        shapes = новый ShapeRenderer()
+    }
+    переопределить функция render(): ничего {
+        ScreenUtils.clear(0.08f, 0.12f, 0.16f, 1.0f)
+        shapes?.begin(ShapeType.Filled)
+        shapes?.setColor(0.3f, 0.8f, 0.5f, 1.0f)
+        shapes?.rect(100.0f, 100.0f, 100.0f, 100.0f)
+        shapes?.end()
+    }
+    переопределить функция dispose(): ничего {
+        shapes?.dispose()
+    }
+}
+
+пусть configuration = новый Lwjgl3ApplicationConfiguration()
+configuration.setTitle("Иркут — libGDX")
+configuration.setWindowedMode(800, 600)
+configuration.useVsync(истина)
+пусть application = новый Lwjgl3Application(новый Game(), configuration)

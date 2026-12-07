@@ -10,25 +10,35 @@ final class IrkutProjectPreset {
 
     private IrkutProjectPreset() {}
 
-    static String source(IrkutProjectGenerator.Kind kind) {
+    static String profile(IrkutProjectGenerator.Kind kind) {
         return switch (kind) {
-            case APPLICATION -> "вывести(\"Привет, Иркут!\")\n";
-            case LIBRARY -> "класс Пример {\n    функция удвоить(число целое32): целое32 {\n        вернуть число * 2\n    }\n}\n";
-            case JAVAFX -> read("javafx.irk");
-            case GAME_2D -> read("game2d.irk") + "\n" + read("game-launcher.irk");
-            case GAME_3D -> read("game3d.irk") + "\n" + read("game-launcher.irk");
-            case SCIENCE -> read("science.irk");
-            case SERVER -> read("server.irk");
+            case APPLICATION -> "console";
+            case LIBRARY -> "library";
+            case JAVAFX -> "desktop";
+            case GAME_2D -> "game2d";
+            case GAME_3D -> "game3d";
+            case SCIENCE -> "science";
+            case SERVER -> "server";
         };
     }
 
-    static String imports(IrkutProjectGenerator.Kind kind) {
-        return switch (kind) {
-            case GAME_2D, GAME_3D -> "подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application\n"
-                    + "подключить com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration\n";
-            default -> "";
-        };
+    static String source(IrkutProjectGenerator.Options options) {
+        String language = options.naming() == IrkutProjectGenerator.Naming.RUSSIAN ? "ru" : "en";
+        return read(profile(options.kind()) + "/" + language + ".irk");
     }
+
+    static java.util.List<String> directories(IrkutProjectGenerator.Options options) {
+        if (options.layout() == IrkutProjectGenerator.Layout.MINIMAL) return java.util.List.of();
+        boolean russian = options.naming() == IrkutProjectGenerator.Naming.RUSSIAN;
+        return read(profile(options.kind()) + "/directories.txt").lines()
+                .filter(line -> !line.isBlank())
+                .map(line -> line.split("\\|", -1))
+                .map(pair -> pair[russian ? 1 : 0])
+                .toList();
+    }
+
+    static String testSource() { return read("common/test.irk"); }
+    static String testOutput() { return read("common/test.stdout"); }
 
     static String gradlePrelude(IrkutProjectGenerator.Kind kind) {
         if (kind != IrkutProjectGenerator.Kind.JAVAFX) return "";

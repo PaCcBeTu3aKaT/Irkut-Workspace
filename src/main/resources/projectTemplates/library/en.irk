@@ -1,0 +1,5 @@
+класс Example {
+    функция doubleValue(value целое32): целое32 {
+        вернуть value * 2
+    }
+}

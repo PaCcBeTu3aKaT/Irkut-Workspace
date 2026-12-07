@@ -1,0 +1,17 @@
+src/main/irk/entities|src/main/irk/сущности
+src/main/irk/components|src/main/irk/компоненты
+src/main/irk/systems|src/main/irk/системы
+src/main/irk/screens|src/main/irk/экраны
+src/main/irk/physics|src/main/irk/физика
+src/main/irk/ui|src/main/irk/интерфейс
+src/main/resources/textures|src/main/resources/текстуры
+src/main/resources/sprites|src/main/resources/спрайты
+src/main/resources/atlases|src/main/resources/атласы
+src/main/resources/tilesets|src/main/resources/наборы_плиток
+src/main/resources/maps|src/main/resources/карты
+src/main/resources/animations|src/main/resources/анимации
+src/main/resources/particles|src/main/resources/частицы
+src/main/resources/shaders|src/main/resources/шейдеры
+src/main/resources/fonts|src/main/resources/шрифты
+src/main/resources/sounds|src/main/resources/звуки
+src/main/resources/music|src/main/resources/музыка

@@ -1,0 +1,12 @@
+src/main/irk/controllers|src/main/irk/контроллеры
+src/main/irk/routes|src/main/irk/маршруты
+src/main/irk/services|src/main/irk/службы
+src/main/irk/models|src/main/irk/модели
+src/main/irk/repositories|src/main/irk/репозитории
+src/main/irk/middleware|src/main/irk/промежуточные_обработчики
+src/main/irk/security|src/main/irk/безопасность
+src/main/resources/config|src/main/resources/конфигурация
+src/main/resources/migrations|src/main/resources/миграции
+src/main/resources/templates|src/main/resources/шаблоны
+src/main/resources/static|src/main/resources/статика
+src/main/resources/localization|src/main/resources/локализация

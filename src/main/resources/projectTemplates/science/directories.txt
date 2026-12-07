@@ -1,0 +1,10 @@
+src/main/irk/mathematics|src/main/irk/математика
+src/main/irk/physics|src/main/irk/физика
+src/main/irk/statistics|src/main/irk/статистика
+src/main/irk/simulations|src/main/irk/моделирование
+src/main/irk/visualization|src/main/irk/визуализация
+src/main/resources/datasets|src/main/resources/наборы_данных
+src/main/resources/configurations|src/main/resources/конфигурации
+results/charts|результаты/графики
+results/tables|результаты/таблицы
+results/reports|результаты/отчёты

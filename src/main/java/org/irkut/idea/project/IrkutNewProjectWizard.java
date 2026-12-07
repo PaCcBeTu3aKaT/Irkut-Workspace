@@ -47,9 +47,14 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
         private final TextFieldWithBrowseButton java = new TextFieldWithBrowseButton();
         private final TextFieldWithBrowseButton gradle = new TextFieldWithBrowseButton();
         private final JCheckBox sample = new JCheckBox(msg("wizard.sample"), true);
+        private final JCheckBox tests = new JCheckBox(msg("wizard.tests"), true);
+        private final JCheckBox readme = new JCheckBox(msg("wizard.readme"), true);
+        private final JComboBox<String> naming = new JComboBox<>(new String[]{msg("wizard.names.ru"), msg("wizard.names.en")});
+        private final JComboBox<String> layout = new JComboBox<>(new String[]{msg("wizard.layout.minimal"), msg("wizard.layout.extended")});
 
         private Step(NewProjectWizardStep parent) {
             super(parent);
+            naming.setSelectedIndex(IrkutBundle.language().equals("ru") ? 0 : 1);
             sdk.addBrowseFolderListener(null, FileChooserDescriptorFactory.createSingleFolderDescriptor());
             java.addBrowseFolderListener(null, FileChooserDescriptorFactory.createSingleFolderDescriptor());
             gradle.addBrowseFolderListener(null, FileChooserDescriptorFactory.createSingleFileDescriptor());
@@ -85,7 +90,11 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
             builder.row(msg("wizard.sdk"), row -> { row.cell(sdk); return Unit.INSTANCE; });
             builder.row("JDK 27+", row -> { row.cell(java); return Unit.INSTANCE; });
             builder.row(msg("wizard.gradle"), row -> { row.cell(gradle); return Unit.INSTANCE; });
+            builder.row(msg("wizard.names"), row -> { row.cell(naming); return Unit.INSTANCE; });
+            builder.row(msg("wizard.layout"), row -> { row.cell(layout); return Unit.INSTANCE; });
             builder.row("", row -> { row.cell(sample); return Unit.INSTANCE; });
+            builder.row("", row -> { row.cell(tests); return Unit.INSTANCE; });
+            builder.row("", row -> { row.cell(readme); return Unit.INSTANCE; });
         }
 
         @Override public void setupProject(@NotNull Project project) {
@@ -103,7 +112,10 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
             Path javaHome = selectedJava == null ? null : IrkutJavaExecutable.home(selectedJava);
             Sdk projectSdk = javaHome == null ? null : findOrCreateSdk(javaHome);
             try {
-                IrkutProjectGenerator.generate(root, new IrkutProjectGenerator.Options(project.getName(), selectedKind, selectedBuild, sample.isSelected(), sdkRoot));
+                var selectedNaming = naming.getSelectedIndex() == 0 ? IrkutProjectGenerator.Naming.RUSSIAN : IrkutProjectGenerator.Naming.ENGLISH;
+                var selectedLayout = layout.getSelectedIndex() == 0 ? IrkutProjectGenerator.Layout.MINIMAL : IrkutProjectGenerator.Layout.EXTENDED;
+                IrkutProjectGenerator.generate(root, new IrkutProjectGenerator.Options(project.getName(), selectedKind, selectedBuild,
+                        sample.isSelected(), sdkRoot, selectedNaming, selectedLayout, tests.isSelected(), readme.isSelected()));
             } catch (IOException error) {
                 throw new IllegalStateException(msg("wizard.create.error"), error);
             }

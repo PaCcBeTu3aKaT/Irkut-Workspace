@@ -4,7 +4,7 @@
 подключить javafx.scene.control.Label
 подключить javafx.scene.layout.StackPane
 
-класс Приложение наследует Application {
+класс DesktopApplication наследует Application {
     переопределить функция start(stage: Stage): ничего {
         пусть root = новый StackPane()
         root.getChildren()?.add(новый Label("Привет, Иркут!"))
@@ -13,4 +13,4 @@
         stage.show()
     }
 }
-Application.launch(Приложение.class)
+Application.launch(DesktopApplication.class)
