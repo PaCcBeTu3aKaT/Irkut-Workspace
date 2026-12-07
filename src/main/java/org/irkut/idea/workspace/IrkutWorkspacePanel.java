@@ -95,7 +95,7 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         previews = new IrkutResourcePreviewCache(project.getBasePath() == null ? null : Path.of(project.getBasePath()), path -> {
             resources.repaint();
             var selected = selectedResource();
-            if (selected != null && selected.getPath().equals(path)) showResourcePreview();
+            if (selected != null) refreshSelectedPreview(path, selected);
         });
         resourceSearchDelay.setRepeats(false);
         catalog = IrkutSdkLibraryService.catalog(project);
@@ -159,6 +159,7 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     private JPanel resourcePage() {
         var page = new JPanel(new BorderLayout(0, 4));
         configureTree(resources);
+        resources.setRowHeight(JBUI.scale(24));
         var filters = new JPanel(new BorderLayout(4, 4));
         filters.add(resourceSearch, BorderLayout.CENTER);
         filters.add(resourceFilter, BorderLayout.SOUTH);
@@ -179,7 +180,11 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         resources.setCellRenderer(new javax.swing.tree.DefaultTreeCellRenderer() {
             @Override public java.awt.Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected, boolean expanded, boolean leaf, int row, boolean focus) {
                 super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, focus);
-                if (value instanceof ResourceNode node && !node.file.isDirectory()
+                var visible = tree.getVisibleRect();
+                int height = tree.getRowHeight();
+                boolean onScreen = row >= 0 && height > 0 && row >= Math.max(0, visible.y / height - 2)
+                        && row <= (visible.y + visible.height) / height + 2;
+                if (onScreen && value instanceof ResourceNode node && !node.file.isDirectory()
                         && IrkutResourceIndex.kind(node.file.getName()) == IrkutResourceIndex.Kind.IMAGE) {
                     var item = previews.get(node.file, true);
                     if (item != null && item.thumbnail() != null) setIcon(item.thumbnail());
@@ -463,6 +468,10 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
 
     private static String kindLabel(IrkutResourceIndex.Kind kind) {
         return msg("workspace.resource.kind." + kind.name().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    private void refreshSelectedPreview(String path, VirtualFile selected) {
+        if (selected.getPath().equals(path) || previews.get(selected, false) == null) showResourcePreview();
     }
 
     private void showResourcePreview() {
