@@ -53,7 +53,7 @@
         <lang.quoteHandler language="Irkut" implementationClass="org.irkut.idea.editing.IrkutQuoteHandler"/>
         <annotator language="Irkut" implementationClass="org.irkut.idea.highlight.IrkutSemanticAnnotator"/>
         <completion.contributor language="Irkut" implementationClass="org.irkut.idea.completion.IrkutCompletionContributor"/>
-        <typedHandler implementation="org.irkut.idea.smartinput.IrkutSmartInputTypedHandler" order="before completionAutoPopup"/>
+        <typedHandler implementation="org.irkut.idea.smartinput.IrkutSmartInputTypedHandler" order="first, before completionAutoPopup"/>
         <lang.formatter language="Irkut" implementationClass="org.irkut.idea.format.IrkutFormattingModelBuilder"/>
         <lang.psiStructureViewFactory language="Irkut" implementationClass="org.irkut.idea.structure.IrkutStructureFactory"/>
         <lang.namesValidator language="Irkut" implementationClass="org.irkut.idea.rename.IrkutNamesValidator"/>
