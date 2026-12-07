@@ -1,2 +1,6 @@
-# Auto detect text files and perform LF normalization
 * text=auto
+/gradlew text eol=lf
+/gradlew.bat text eol=crlf
+*.irk text eol=lf
+*.jar binary
+*.png binary
