@@ -16,7 +16,11 @@ public final class IrkutNewFileAction extends CreateFileFromTemplateAction {
     @Override
     protected void buildDialog(@NotNull Project project, @NotNull PsiDirectory directory,
                                @NotNull CreateFileFromTemplateDialog.Builder builder) {
-        builder.setTitle(IrkutBundle.message("file.new.title")).addKind(IrkutBundle.message("file.new"), IrkutIcons.FILE, "Irkut File");
+        builder.setTitle(IrkutBundle.message("file.new.title"))
+                .addKind(IrkutBundle.message("file.new"), IrkutIcons.FILE, "Irkut File")
+                .addKind(IrkutBundle.message("file.class"), IrkutIcons.FILE, "Irkut Class")
+                .addKind(IrkutBundle.message("file.interface"), IrkutIcons.FILE, "Irkut Interface")
+                .addKind(IrkutBundle.message("file.test"), IrkutIcons.FILE, "Irkut Test");
     }
 
     @Override

@@ -2,7 +2,7 @@
 <idea-plugin>
     <id>org.irkut.idea</id>
     <name>Irkut</name>
-    <version>1.0.1-fix3</version>
+    <version>1.1.0</version>
     <vendor url="https://github.com/PaCcBeTu3aKaT/Irkut">Irkut</vendor>
     <description><![CDATA[
         <p>Поддержка языка программирования «Иркут» 2.x в IntelliJ IDEA.</p>
@@ -16,12 +16,14 @@
         <p>Russian and English plugin interface. Requires a separate Irkut SDK and JDK 27 for compiler operations. The plugin itself targets Java 21.</p>
     ]]></description>
     <change-notes><![CDATA[
+        <p>1.1.0 — мастер проекта, шаблоны исходников, выбор SDK и системы сборки; проверка и прямая публикация установочного ZIP.</p>
         <p>1.0.1-fix3 — умный ввод, контекстные подсказки раскладки и алфавита; исправлен отбор Java-классов по префиксу и очистка временных файлов диагностики; добавлены подсказки промежуточных Java-пакетов при вводе импортов.</p>
     ]]></change-notes>
     <idea-version since-build="252"/>
     <depends>com.intellij.modules.lang</depends>
     <depends>com.intellij.java</depends>
     <extensions defaultExtensionNs="com.intellij">
+        <newProjectWizard.languageGenerator implementation="org.irkut.idea.project.IrkutNewProjectWizard"/>
         <fileType name="Irkut"
                   implementationClass="org.irkut.idea.lang.IrkutFileType"
                   fieldName="INSTANCE"
