@@ -74,6 +74,14 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     private final JButton workspaceHelp = new JButton();
     private final JTextArea helpText = new JTextArea();
     private final JTree resources = new JTree(new DefaultMutableTreeNode());
+    private final JBTextField resourceSearch = new JBTextField();
+    private final JComboBox<IrkutResourceIndex.Kind> resourceFilter = new JComboBox<>(IrkutResourceIndex.Kind.values());
+    private final JLabel previewImage = new JLabel("", SwingConstants.CENTER);
+    private final JTextArea previewText = new JTextArea();
+    private final IrkutResourcePreviewCache previews;
+    private final Timer resourceSearchDelay = new Timer(180, event -> refreshResourceTree());
+    private java.util.concurrent.Future<?> resourceScan;
+    private int resourceGeneration;
     private final DefaultListModel<Dependency> dependencyModel = new DefaultListModel<>();
     private final JBList<Dependency> dependencies = new JBList<>(dependencyModel);
     private final JLabel resourceStatus = new JLabel();
@@ -84,6 +92,12 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     IrkutWorkspacePanel(Project project) {
         super(new BorderLayout());
         this.project = project;
+        previews = new IrkutResourcePreviewCache(project.getBasePath() == null ? null : Path.of(project.getBasePath()), path -> {
+            resources.repaint();
+            var selected = selectedResource();
+            if (selected != null && selected.getPath().equals(path)) showResourcePreview();
+        });
+        resourceSearchDelay.setRepeats(false);
         catalog = IrkutSdkLibraryService.catalog(project);
         setBorder(JBUI.Borders.empty(4));
         tabs.addTab("", libraryPage());
@@ -145,6 +159,34 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     private JPanel resourcePage() {
         var page = new JPanel(new BorderLayout(0, 4));
         configureTree(resources);
+        var filters = new JPanel(new BorderLayout(4, 4));
+        filters.add(resourceSearch, BorderLayout.CENTER);
+        filters.add(resourceFilter, BorderLayout.SOUTH);
+        page.add(filters, BorderLayout.NORTH);
+        resourceFilter.setRenderer(new DefaultListCellRenderer() {
+            @Override public java.awt.Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
+                super.getListCellRendererComponent(list, value, index, selected, focus);
+                if (value instanceof IrkutResourceIndex.Kind kind) setText(kindLabel(kind));
+                return this;
+            }
+        });
+        resourceSearch.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { resourceSearchDelay.restart(); }
+            @Override public void removeUpdate(DocumentEvent e) { resourceSearchDelay.restart(); }
+            @Override public void changedUpdate(DocumentEvent e) { resourceSearchDelay.restart(); }
+        });
+        resourceFilter.addActionListener(event -> resourceSearchDelay.restart());
+        resources.setCellRenderer(new javax.swing.tree.DefaultTreeCellRenderer() {
+            @Override public java.awt.Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected, boolean expanded, boolean leaf, int row, boolean focus) {
+                super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, focus);
+                if (value instanceof ResourceNode node && !node.file.isDirectory()
+                        && IrkutResourceIndex.kind(node.file.getName()) == IrkutResourceIndex.Kind.IMAGE) {
+                    var item = previews.get(node.file, true);
+                    if (item != null && item.thumbnail() != null) setIcon(item.thumbnail());
+                }
+                return this;
+            }
+        });
         resources.addTreeWillExpandListener(new TreeWillExpandListener() {
             @Override public void treeWillExpand(TreeExpansionEvent event) {
                 Object last = event.getPath().getLastPathComponent();
@@ -152,7 +194,10 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
             }
             @Override public void treeWillCollapse(TreeExpansionEvent event) {}
         });
-        resources.addTreeSelectionListener(event -> updateResourceButtons());
+        resources.addTreeSelectionListener(event -> {
+            updateResourceButtons();
+            showResourcePreview();
+        });
         resources.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent event) {
                 if (event.getClickCount() == 2 && resources.getPathForLocation(event.getX(), event.getY()) != null) open(selectedResource());
@@ -160,7 +205,16 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         });
         refreshResources.addActionListener(event -> refreshResourceTree());
         openResource.addActionListener(event -> open(selectedResource()));
-        page.add(new JBScrollPane(resources), BorderLayout.CENTER);
+        previewText.setEditable(false);
+        previewText.setLineWrap(false);
+        previewText.setBorder(JBUI.Borders.empty(4));
+        var preview = new JPanel(new BorderLayout());
+        preview.add(previewImage, BorderLayout.NORTH);
+        preview.add(new JBScrollPane(previewText), BorderLayout.CENTER);
+        var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JBScrollPane(resources), preview);
+        split.setResizeWeight(0.65);
+        split.setDividerLocation(230);
+        page.add(split, BorderLayout.CENTER);
         createResourceFolder.addActionListener(event -> createResourceFolder());
         importResource.addActionListener(event -> importResources());
         page.add(buttons(resourceStatus, refreshResources, openResource, createResourceFolder, importResource), BorderLayout.SOUTH);
@@ -228,6 +282,8 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         tabs.setTitleAt(2, msg("workspace.dependencies"));
         tabs.setTitleAt(3, msg("workspace.help"));
         search.getEmptyText().setText(msg("workspace.search"));
+        resourceSearch.getEmptyText().setText(msg("workspace.resource.search"));
+        resourceFilter.repaint();
         refreshLibraries.setText(msg("workspace.refresh"));
         refreshResources.setText(msg("workspace.refresh"));
         refreshDependencies.setText(msg("workspace.refresh"));
@@ -342,6 +398,16 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     }
 
     private void refreshResourceTree() {
+        if (disposed) return;
+        resourceSearchDelay.stop();
+        int generation = ++resourceGeneration;
+        if (resourceScan != null) resourceScan.cancel(true);
+        var kind = (IrkutResourceIndex.Kind) resourceFilter.getSelectedItem();
+        String query = resourceSearch.getText();
+        if (!query.isBlank() || kind != IrkutResourceIndex.Kind.ALL) {
+            searchResources(generation, query, kind == null ? IrkutResourceIndex.Kind.ALL : kind);
+            return;
+        }
         var root = new DefaultMutableTreeNode();
         VirtualFile projectDir = projectRoot();
         if (projectDir != null) {
@@ -357,6 +423,75 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         resources.setModel(new DefaultTreeModel(root));
         resourceStatus.setText(root.getChildCount() == 0 ? msg("workspace.no.resources") : msg("workspace.resource.roots"));
         updateResourceButtons();
+        showResourcePreview();
+    }
+
+    private void searchResources(int generation, String query, IrkutResourceIndex.Kind kind) {
+        String base = project.getBasePath();
+        resources.setModel(new DefaultTreeModel(new DefaultMutableTreeNode()));
+        resourceStatus.setText(msg("workspace.working"));
+        resourceScan = ApplicationManager.getApplication().executeOnPooledThread(() -> {
+            try {
+                var result = IrkutResourceIndex.search(base == null ? null : Path.of(base), query, kind, 1000);
+                if (Thread.currentThread().isInterrupted()) return;
+                var root = new DefaultMutableTreeNode();
+                for (var entry : result.entries()) {
+                    if (Thread.currentThread().isInterrupted()) return;
+                    var file = LocalFileSystem.getInstance().findFileByPath(entry.path().toString().replace('\\', '/'));
+                    if (file == null) file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(entry.path());
+                    if (file == null || !file.isValid() || file.isDirectory()) continue;
+                    var node = new ResourceNode(file);
+                    node.setUserObject(entry.relative());
+                    root.add(node);
+                }
+                SwingUtilities.invokeLater(() -> {
+                    if (disposed || project.isDisposed() || generation != resourceGeneration) return;
+                    resources.setModel(new DefaultTreeModel(root));
+                    resourceStatus.setText(msg("workspace.resource.matches") + ": " + root.getChildCount()
+                            + (result.truncated() ? " · " + msg("workspace.resource.limit") : ""));
+                    updateResourceButtons();
+                    showResourcePreview();
+                });
+            } catch (IOException | RuntimeException error) {
+                SwingUtilities.invokeLater(() -> {
+                    if (!disposed && !project.isDisposed() && generation == resourceGeneration)
+                        resourceStatus.setText(msg("workspace.error") + ": " + error.getMessage());
+                });
+            }
+        });
+    }
+
+    private static String kindLabel(IrkutResourceIndex.Kind kind) {
+        return msg("workspace.resource.kind." + kind.name().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    private void showResourcePreview() {
+        var file = selectedResource();
+        previewImage.setIcon(null);
+        if (file == null || !file.isValid() || file.isDirectory()) {
+            previewText.setText(msg("workspace.resource.select"));
+            return;
+        }
+        var item = previews.get(file, true);
+        String info = file.getName() + "\n" + kindLabel(IrkutResourceIndex.kind(file.getName()))
+                + " · " + file.getLength() + " B\n";
+        if (item == null) {
+            previewText.setText(info + "\n" + msg("workspace.working"));
+            return;
+        }
+        if (item.error() != null) {
+            previewText.setText(info + "\n" + msg("workspace.error") + ": " + item.error());
+            return;
+        }
+        var result = item.result();
+        if (result.width() > 0 && result.height() > 0) info += result.width() + " × " + result.height() + "\n";
+        if (item.icon() != null) previewImage.setIcon(item.icon());
+        String content = result.text();
+        if (result.truncated()) content += "\n\n" + msg("workspace.preview.truncated");
+        if (result.limited()) content = msg("workspace.preview.limited");
+        if (content.isEmpty() && item.icon() == null) content = msg("workspace.preview.unavailable");
+        previewText.setText(info + "\n" + content);
+        previewText.setCaretPosition(0);
     }
 
     private void updateResourceButtons() {
@@ -551,5 +686,10 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     }
 
     private static String msg(String key) { return IrkutBundle.message(key); }
-    @Override public void dispose() { disposed = true; }
+    @Override public void dispose() {
+        disposed = true;
+        resourceSearchDelay.stop();
+        if (resourceScan != null) resourceScan.cancel(true);
+        previews.dispose();
+    }
 }
