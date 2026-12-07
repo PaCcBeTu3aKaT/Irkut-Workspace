@@ -2,7 +2,7 @@
 <idea-plugin>
     <id>org.irkut.idea</id>
     <name>Irkut Workspace</name>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <vendor url="https://github.com/PaCcBeTu3aKaT/Irkut-Workspace">Irkut</vendor>
     <description><![CDATA[
         <p>Irkut Workspace — среда разработки для языка программирования «Иркут» в IntelliJ IDEA.</p>
@@ -16,6 +16,7 @@
         <p>Russian and English plugin interface. Requires a separate Irkut SDK and JDK 27 for compiler operations. The plugin itself targets Java 21.</p>
     ]]></description>
     <change-notes><![CDATA[
+        <p>1.2.0 — единая панель Workspace: живой каталог SDK, просмотр API, вставка импортов, ресурсы и зависимости.</p>
         <p>1.1.0 — семь профилей проектов, шаблоны исходников, выбор SDK и системы сборки, Gradle Wrapper; проверка и прямая публикация установочного ZIP.</p>
         <p>Умный ввод: автоматический вызов подсказок, поддержка последовательности неверно набранных сегментов Java-импорта и стандартных Java-пакетов без настроенного SDK.</p>
     ]]></change-notes>
@@ -26,6 +27,7 @@
     <extensions defaultExtensionNs="com.intellij">
         <newProjectWizard.languageGenerator implementation="org.irkut.idea.project.IrkutNewProjectWizard"/>
         <postStartupActivity implementation="org.irkut.idea.sdk.IrkutSdkStartup"/>
+        <toolWindow id="Irkut Workspace" anchor="right" icon="/icons/irkut.svg" factoryClass="org.irkut.idea.workspace.IrkutWorkspaceToolWindowFactory"/>
         <additionalLibraryRootsProvider implementation="org.irkut.idea.sdk.IrkutSdkLibraryRoots"/>
         <fileType name="Irkut"
                   implementationClass="org.irkut.idea.lang.IrkutFileType"

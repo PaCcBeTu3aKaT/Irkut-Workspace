@@ -57,13 +57,23 @@ public final class IrkutLibraryContext {
         var manager = PsiDocumentManager.getInstance(context.getProject());
         var document = context.getDocument();
         manager.commitDocument(document);
-        var file = context.getFile();
+        insertImport(context.getFile(), document, qualifiedName);
+    }
+
+    public static boolean insertImport(PsiFile file, com.intellij.openapi.editor.Document document, String qualifiedName) {
+        int dot = qualifiedName.lastIndexOf('.');
+        if (dot <= 0 || !file.isWritable() || !document.isWritable()) return false;
+        var manager = PsiDocumentManager.getInstance(file.getProject());
+        manager.commitDocument(document);
         var imports = IrkutProjectSymbols.imports(file);
-        if (imports.contains(qualifiedName) || imports.contains(qualifiedName.substring(0, qualifiedName.lastIndexOf('.')) + ".*")) return;
+        if (imports.contains(qualifiedName) || imports.contains(qualifiedName.substring(0, dot) + ".*")) return false;
+        String name = qualifiedName.substring(dot + 1);
+        if (imports.stream().anyMatch(value -> value.endsWith("." + name) && !value.equals(qualifiedName))) return false;
         String text = document.getText();
         int offset = insertionOffset(text);
         String lead = offset > 0 && text.charAt(offset - 1) != '\n' ? "\n" : "";
         document.insertString(offset, lead + "подключить " + qualifiedName + "\n");
         manager.commitDocument(document);
+        return true;
     }
 }

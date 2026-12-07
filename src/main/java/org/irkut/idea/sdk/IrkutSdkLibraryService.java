@@ -19,6 +19,9 @@ import java.util.concurrent.TimeUnit;
 
 @Service(Service.Level.PROJECT)
 public final class IrkutSdkLibraryService implements Disposable {
+    public interface CatalogListener { void catalogChanged(IrkutSdkCatalog.Catalog catalog); }
+    public static final com.intellij.util.messages.Topic<CatalogListener> CATALOG_CHANGED =
+            com.intellij.util.messages.Topic.create("Irkut SDK catalog changed", CatalogListener.class);
     private final Project project;
     private final IrkutSdkIndex index = new IrkutSdkIndex();
     private volatile IrkutSdkCatalog.Catalog catalog = IrkutSdkCatalog.empty();
@@ -86,6 +89,7 @@ public final class IrkutSdkLibraryService implements Disposable {
                 ApplicationManager.getApplication().runWriteAction(() ->
                         AdditionalLibraryRootsListener.fireAdditionalLibraryChanged(project, "Irkut SDK", previous, desired, "Irkut SDK"));
             }
+            project.getMessageBus().syncPublisher(CATALOG_CHANGED).catalogChanged(next);
             com.intellij.codeInsight.daemon.DaemonCodeAnalyzer.getInstance(project).restart();
         });
     }
