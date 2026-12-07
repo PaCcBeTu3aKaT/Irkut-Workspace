@@ -49,6 +49,7 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
         private final JCheckBox sample = new JCheckBox(msg("wizard.sample"), true);
         private final JCheckBox tests = new JCheckBox(msg("wizard.tests"), true);
         private final JCheckBox readme = new JCheckBox(msg("wizard.readme"), true);
+        private final JCheckBox autoImport = new JCheckBox(msg("wizard.auto.import"), true);
         private final JComboBox<String> naming = new JComboBox<>(new String[]{msg("wizard.names.ru"), msg("wizard.names.en")});
         private final JComboBox<String> layout = new JComboBox<>(new String[]{msg("wizard.layout.minimal"), msg("wizard.layout.extended")});
 
@@ -71,7 +72,11 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
                 if (home != null) java.setText(home.toString());
             }
             gradle.setEnabled(false);
-            build.addActionListener(event -> gradle.setEnabled(build.getSelectedIndex() == 1));
+            autoImport.setEnabled(false);
+            build.addActionListener(event -> {
+                gradle.setEnabled(build.getSelectedIndex() == 1);
+                autoImport.setEnabled(build.getSelectedIndex() == 1);
+            });
             kind.addActionListener(event -> {
                 boolean required = selectedKind().requiresGradle();
                 if (required) build.setSelectedIndex(1);
@@ -95,6 +100,7 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
             builder.row("", row -> { row.cell(sample); return Unit.INSTANCE; });
             builder.row("", row -> { row.cell(tests); return Unit.INSTANCE; });
             builder.row("", row -> { row.cell(readme); return Unit.INSTANCE; });
+            builder.row("", row -> { row.cell(autoImport); return Unit.INSTANCE; });
         }
 
         @Override public void setupProject(@NotNull Project project) {
@@ -140,6 +146,18 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
                 model.inheritSdk();
                 model.commit();
             });
+            if (selectedBuild == IrkutProjectGenerator.Build.GRADLE && autoImport.isSelected()) {
+                ApplicationManager.getApplication().invokeLater(() -> {
+                    if (project.isDisposed()) return;
+                    var bridge = project.getService(IrkutGradleBridge.class);
+                    if (bridge == null) return;
+                    try {
+                        bridge.link(project, root);
+                    } catch (RuntimeException error) {
+                        com.intellij.openapi.diagnostic.Logger.getInstance(IrkutNewProjectWizard.class).warn("Cannot link Gradle project", error);
+                    }
+                });
+            }
         }
     }
 

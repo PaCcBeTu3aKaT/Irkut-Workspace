@@ -19,6 +19,7 @@ dependencies {
     intellijPlatform {
         intellijIdea(providers.gradleProperty('platformVersion').get())
         bundledPlugin 'com.intellij.java'
+        bundledPlugin 'org.jetbrains.plugins.gradle'
         testFramework TestFrameworkType.Platform.INSTANCE
     }
     testImplementation 'junit:junit:4.13.2'

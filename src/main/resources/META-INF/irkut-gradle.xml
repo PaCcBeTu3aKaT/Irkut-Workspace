@@ -1,0 +1,6 @@
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <projectService serviceInterface="org.irkut.idea.project.IrkutGradleBridge"
+                        serviceImplementation="org.irkut.idea.project.IrkutGradleBridgeImpl"/>
+    </extensions>
+</idea-plugin>

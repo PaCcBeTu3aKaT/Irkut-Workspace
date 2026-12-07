@@ -24,7 +24,9 @@ public final class IrkutSdkLibraryService implements Disposable {
     private volatile IrkutSdkCatalog.Catalog catalog = IrkutSdkCatalog.empty();
     private volatile List<VirtualFile> roots = List.of();
     private volatile boolean disposed;
-    private ScheduledFuture<?> refreshTask;
+    private volatile ScheduledFuture<?> refreshTask;
+    private final Object lifecycleLock = new Object();
+    private final java.util.concurrent.atomic.AtomicBoolean refreshing = new java.util.concurrent.atomic.AtomicBoolean();
 
     public IrkutSdkLibraryService(Project project) { this.project = project; }
 
@@ -34,10 +36,12 @@ public final class IrkutSdkLibraryService implements Disposable {
 
     public List<VirtualFile> roots() { return roots; }
 
-    public synchronized void start() {
-        if (disposed || refreshTask != null || ApplicationManager.getApplication().isUnitTestMode()) return;
-        refreshTask = AppExecutorUtil.getAppScheduledExecutorService().scheduleWithFixedDelay(
-                this::refreshSafely, 0, 5, TimeUnit.SECONDS);
+    public void start() {
+        synchronized (lifecycleLock) {
+            if (disposed || refreshTask != null || ApplicationManager.getApplication().isUnitTestMode()) return;
+            refreshTask = AppExecutorUtil.getAppScheduledExecutorService().scheduleWithFixedDelay(
+                    this::refreshSafely, 0, 5, TimeUnit.SECONDS);
+        }
     }
 
     public void invalidate() {
@@ -47,15 +51,17 @@ public final class IrkutSdkLibraryService implements Disposable {
     }
 
     private void refreshSafely() {
-        if (disposed || project.isDisposed()) return;
+        if (disposed || project.isDisposed() || !refreshing.compareAndSet(false, true)) return;
         try {
             refresh();
         } catch (RuntimeException error) {
             com.intellij.openapi.diagnostic.Logger.getInstance(IrkutSdkLibraryService.class).debug("Cannot refresh Irkut SDK", error);
+        } finally {
+            refreshing.set(false);
         }
     }
 
-    private synchronized void refresh() {
+    private void refresh() {
         if (disposed || project.isDisposed()) return;
         Path root = IrkutSdkRootLocator.find(project.getBasePath(), IrkutProjectSettings.getInstance(project).sdkPath());
         var next = index.refresh(root);
@@ -68,7 +74,8 @@ public final class IrkutSdkLibraryService implements Disposable {
             VirtualFile jar = JarFileSystem.getInstance().getJarRootForLocalFile(local);
             if (jar != null) binaryRoots.add(jar);
         }
-        if (disposed || project.isDisposed()) return;
+        if (disposed || project.isDisposed() || !Objects.equals(root,
+                IrkutSdkRootLocator.find(project.getBasePath(), IrkutProjectSettings.getInstance(project).sdkPath()))) return;
         catalog = next;
         List<VirtualFile> desired = List.copyOf(binaryRoots);
         ApplicationManager.getApplication().invokeLater(() -> {
@@ -83,8 +90,10 @@ public final class IrkutSdkLibraryService implements Disposable {
         });
     }
 
-    @Override public synchronized void dispose() {
-        disposed = true;
-        if (refreshTask != null) refreshTask.cancel(true);
+    @Override public void dispose() {
+        synchronized (lifecycleLock) {
+            disposed = true;
+            if (refreshTask != null) refreshTask.cancel(true);
+        }
     }
 }
