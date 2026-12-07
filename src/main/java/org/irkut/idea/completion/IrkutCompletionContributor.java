@@ -119,7 +119,8 @@ public final class IrkutCompletionContributor extends CompletionContributor {
                             }
                             var catalog = org.irkut.idea.sdk.IrkutSdkLibraryService.catalog(file.getProject());
                             for (var type : catalog.types().values()) {
-                                if (names.contains(type.name()) || IrkutLibrary.find(type.qualifiedName()) != null || !type.name().startsWith(query.prefix())) continue;
+                                if (names.contains(type.name()) || IrkutLibrary.classes().stream().anyMatch(builtIn -> builtIn.qualifiedName().equals(type.qualifiedName()))
+                                        || !type.name().startsWith(query.prefix())) continue;
                                 boolean imported = imports.contains(type.qualifiedName()) || imports.contains(type.packageName() + ".*");
                                 var item = LookupElementBuilder.create(type.name()).withTypeText(type.packageName());
                                 if (!imported) {

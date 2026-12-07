@@ -23,7 +23,10 @@ public final class IrkutProjectSettings implements PersistentStateComponent<Irku
         public String diagnosticsClasspath = "";
     }
 
-    private Data data = new Data();
+    private volatile Data data = new Data();
+    private final Project project;
+
+    public IrkutProjectSettings(Project project) { this.project = project; }
 
     public static IrkutProjectSettings getInstance(@NotNull Project project) {
         return project.getService(IrkutProjectSettings.class);
@@ -76,6 +79,8 @@ public final class IrkutProjectSettings implements PersistentStateComponent<Irku
         next.smartLayout = data.smartLayout;
         next.smartHomoglyphs = data.smartHomoglyphs;
         next.diagnosticsClasspath = diagnosticsClasspath == null ? "" : diagnosticsClasspath.strip();
+        boolean sdkChanged = !java.util.Objects.equals(data.sdkPath, next.sdkPath);
         data = next;
+        if (sdkChanged && !project.isDisposed()) project.getService(IrkutSdkLibraryService.class).invalidate();
     }
 }

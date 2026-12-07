@@ -61,6 +61,30 @@ public class IrkutSdkCatalogTest {
         assertFalse(type.members().stream().anyMatch(m -> m.name().equals("скрытый")));
     }
 
+    @Test public void discoversUnnamedLibrariesWithoutCompilerAndTracksRemoval() throws IOException {
+        Path root = temp.newFolder().toPath();
+        Path folder = root.resolve("sdk-packs/new/nested/runtime");
+        Files.createDirectories(folder);
+        Path library = folder.resolve("arbitrary-name.jar");
+        String json = """
+                {"schemaVersion":1,"modules":[{"types":[{"qualifiedName":"иркут.новое.Проба","package":"иркут.новое","simpleName":"Проба","modifiers":["public"],"members":[]}]}]}
+                """;
+        jar(library, "META-INF/irkut/api.json", json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Path external = folder.resolve("foreign.jar");
+        jar(external, null, null);
+        assertEquals(root, IrkutSdkRootLocator.find(null, root.toString()));
+        var index = new IrkutSdkIndex();
+        var first = index.refresh(root);
+        assertEquals(List.of(library), first.artifacts());
+        assertTrue(first.hasTarget("иркут.новое.Проба"));
+        assertSame(first, index.refresh(root));
+        Files.delete(library);
+        assertFalse(index.refresh(root).hasTarget("иркут.новое.Проба"));
+        jar(library, "META-INF/irkut/api.json", json.replace("Проба", "НовыйТип").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertTrue(index.refresh(root).hasTarget("иркут.новое.НовыйТип"));
+        assertTrue(index.refresh(null).types().isEmpty());
+    }
+
     @Test public void invalidArchiveDoesNotStopOtherLibraries() throws IOException {
         Path root = temp.newFolder().toPath();
         Path broken = root.resolve("irkut-broken.jar");

@@ -24,6 +24,8 @@
     <depends>com.intellij.java</depends>
     <extensions defaultExtensionNs="com.intellij">
         <newProjectWizard.languageGenerator implementation="org.irkut.idea.project.IrkutNewProjectWizard"/>
+        <postStartupActivity implementation="org.irkut.idea.sdk.IrkutSdkStartup"/>
+        <additionalLibraryRootsProvider implementation="org.irkut.idea.sdk.IrkutSdkLibraryRoots"/>
         <fileType name="Irkut"
                   implementationClass="org.irkut.idea.lang.IrkutFileType"
                   fieldName="INSTANCE"

@@ -21,8 +21,6 @@ import java.util.jar.JarFile;
 public final class IrkutSdkCatalog {
     private static final String METADATA = "META-INF/irkut/api.json";
     private static final int MAX_METADATA = 16_000_000;
-    private static final int MAX_JARS = 128;
-    private static final int MAX_CLASSES = 12_000;
     public record Member(String name, String kind, boolean isStatic, List<String> parameters, String result, String descriptor) {
         public Member { parameters = List.copyOf(parameters); }
     }
@@ -74,31 +72,71 @@ public final class IrkutSdkCatalog {
     public static List<Path> discover(Path compiler) {
         Path root = sdkRoot(compiler);
         if (root == null) return List.of();
-        Set<Path> paths = new LinkedHashSet<>();
+        var paths = new LinkedHashSet<Path>();
         if (Files.isRegularFile(compiler)) paths.add(compiler.toAbsolutePath().normalize());
-        for (String dir : List.of("dist", "lib", "libs", "jars", "libraries")) {
-            Path folder = root.resolve(dir);
-            if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) continue;
-            try (var stream = Files.walk(folder, 3)) {
-                stream.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                        .filter(IrkutSdkCatalog::libraryJar).sorted().limit(MAX_JARS)
-                        .forEach(path -> paths.add(path.toAbsolutePath().normalize()));
-            } catch (IOException | java.io.UncheckedIOException ignored) {}
-        }
-        return paths.stream().limit(MAX_JARS).toList();
+        for (Path candidate : candidates(root)) if (isIrkutArtifact(candidate)) paths.add(candidate);
+        return List.copyOf(paths);
+    }
+
+    public static List<Path> candidates(Path sdk) {
+        if (sdk == null || !Files.isDirectory(sdk, LinkOption.NOFOLLOW_LINKS)) return List.of();
+        var result = new ArrayList<Path>();
+        Path root = sdk.toAbsolutePath().normalize();
+        try {
+            Files.walkFileTree(root, new java.nio.file.SimpleFileVisitor<Path>() {
+                @Override public java.nio.file.FileVisitResult preVisitDirectory(Path dir, java.nio.file.attribute.BasicFileAttributes attrs) {
+                    if (!dir.equals(root)) {
+                        String name = dir.getFileName().toString();
+                        if (name.startsWith(".") || Set.of("src", "build", "out", "gradle", "gradle-plugin", "examples", "tests", "docs", "jmods", "bin", "include", "legal").contains(name))
+                            return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+                    }
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+                @Override public java.nio.file.FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes attrs) {
+                    if (attrs.isRegularFile() && libraryJar(file)) result.add(file.toAbsolutePath().normalize());
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+                @Override public java.nio.file.FileVisitResult visitFileFailed(Path file, IOException error) {
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException ignored) {}
+        result.sort(Comparator.comparing(Path::toString));
+        return List.copyOf(result);
     }
 
     private static boolean libraryJar(Path path) {
-        String name = path.getFileName().toString();
-        return name.startsWith("irkut-") && name.endsWith(".jar") && !name.endsWith("-sources.jar")
+        String name = path.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        return name.endsWith(".jar") && !name.endsWith("-sources.jar")
                 && !name.endsWith("-javadoc.jar") && !name.endsWith("-tests.jar");
+    }
+
+    public static boolean isIrkutArtifact(Path path) {
+        try (var jar = new JarFile(path.toFile(), false)) {
+            return jar.getJarEntry(METADATA) != null || jar.stream().anyMatch(entry ->
+                    entry.getName().startsWith("иркут/") && entry.getName().endsWith(".class"));
+        } catch (IOException ex) {
+            return false;
+        }
+    }
+
+    public static Catalog combine(Collection<Catalog> catalogs) {
+        var artifacts = new LinkedHashSet<Path>();
+        var types = new LinkedHashMap<String, Type>();
+        var problems = new ArrayList<String>();
+        for (Catalog catalog : catalogs) {
+            artifacts.addAll(catalog.artifacts());
+            for (Type type : catalog.types().values()) merge(types, type);
+            problems.addAll(catalog.problems());
+        }
+        return new Catalog(List.copyOf(artifacts), types, problems);
     }
 
     public static Catalog read(Collection<Path> paths) {
         var types = new LinkedHashMap<String, Type>();
         var artifacts = new ArrayList<Path>();
         var problems = new ArrayList<String>();
-        for (Path path : paths.stream().distinct().limit(MAX_JARS).toList()) {
+        for (Path path : paths.stream().distinct().toList()) {
             try (var jar = new JarFile(path.toFile(), false)) {
                 artifacts.add(path);
                 boolean catalogRead = false;
@@ -117,7 +155,7 @@ public final class IrkutSdkCatalog {
                 if (!catalogRead) {
                     var entries = jar.stream().filter(entryClass -> entryClass.getName().startsWith("иркут/")
                             && entryClass.getName().endsWith(".class") && !entryClass.getName().contains("$"))
-                            .limit(MAX_CLASSES).toList();
+                            .toList();
                     for (var classEntry : entries) {
                         if (classEntry.getSize() > 4_000_000) continue;
                         try (var input = new DataInputStream(jar.getInputStream(classEntry))) {
