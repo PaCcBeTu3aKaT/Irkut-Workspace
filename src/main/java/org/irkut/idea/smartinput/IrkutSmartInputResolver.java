@@ -24,7 +24,12 @@ import org.irkut.idea.ui.IrkutBundle;
 import java.util.*;
 
 public final class IrkutSmartInputResolver {
-    public record Candidate(String name, IrkutSmartInputNames.Kind kind, String importName) {}
+    public record Candidate(String name, IrkutSmartInputNames.Kind kind, String importName,
+                            String originalParent, String correctedParent) {
+        public Candidate(String name, IrkutSmartInputNames.Kind kind, String importName) {
+            this(name, kind, importName, null, null);
+        }
+    }
     public record Correction(int start, int end, String original, Candidate candidate) {}
     private record ClassNames(long roots, long javaChanges, long created, String[] sorted) {}
     private static final Key<ClassNames> CLASS_NAMES = Key.create("irkut.smart.input.class.names");
@@ -48,6 +53,7 @@ public final class IrkutSmartInputResolver {
     public static String tail(Candidate candidate) {
         String text = IrkutBundle.message(candidate.kind() == IrkutSmartInputNames.Kind.LAYOUT ? "smart.layout" : "smart.homoglyph");
         if (IrkutSmartInputNames.labelAlphabet(candidate.name())) text += " · " + alphabetLabel(candidate.name()) + " · " + IrkutSmartInputNames.codePoints(candidate.name());
+        if (candidate.correctedParent() != null) text += " · " + candidate.correctedParent() + candidate.name();
         if (candidate.importName() != null) text += " · " + candidate.importName();
         return "  " + text;
     }
@@ -241,7 +247,7 @@ public final class IrkutSmartInputResolver {
     }
 
     private static void add(List<Candidate> out, Candidate c) {
-        if (out.size() < 20 && out.stream().noneMatch(x -> x.name().equals(c.name()) && Objects.equals(x.importName(), c.importName()))) out.add(c);
+        if (out.size() < 20 && out.stream().noneMatch(x -> x.name().equals(c.name()) && Objects.equals(x.importName(), c.importName()) && Objects.equals(x.correctedParent(), c.correctedParent()))) out.add(c);
     }
 
     public static PsiElement importOwner(PsiElement leaf) {
@@ -269,7 +275,7 @@ public final class IrkutSmartInputResolver {
         if (validJavaPath(file, name)) return true;
         if (name.endsWith(".*")) return false;
         var pkg = JavaPsiFacade.getInstance(file.getProject()).findPackage(name);
-        return pkg != null && packageVisible(file, pkg);
+        return (pkg != null && packageVisible(file, pkg)) || IrkutJavaPackageFallback.contains(file, name);
     }
 
     public static List<Candidate> importCompletion(PsiFile file, PsiElement owner, int start, String prefix) {
@@ -279,39 +285,49 @@ public final class IrkutSmartInputResolver {
         if (!before.startsWith("подключить")) return List.of();
         String parent = before.substring("подключить".length()).strip();
         if (!parent.isEmpty() && !parent.endsWith(".")) return List.of();
-        String packageName = parent.isEmpty() ? "" : parent.substring(0, parent.length() - 1);
+        String original = parent + prefix;
+        if (validImportPrefix(file, original) || IrkutProjectSymbols.hasImportPrefix(file, original)) return List.of();
+        String originalPackage = parent.isEmpty() ? "" : parent.substring(0, parent.length() - 1);
         var facade = JavaPsiFacade.getInstance(file.getProject());
-        PsiPackage pkg = facade.findPackage(packageName);
-        if (!packageName.isEmpty() && pkg == null) return List.of();
         List<Candidate> out = new ArrayList<>();
         for (var v : variants) {
-            String qualified = parent + v.name();
-            PsiPackage exact = facade.findPackage(qualified);
-            if (exact != null && packageVisible(file, exact)) add(out, new Candidate(v.name(), v.kind(), null));
-            if (pkg == null) continue;
+            String packageName = originalPackage;
+            if (!packageName.isEmpty() && !validImportPrefix(file, packageName)) {
+                if (IrkutProjectSymbols.hasImportPrefix(file, packageName)) continue;
+                String corrected = IrkutSmartInputNames.convert(packageName, v.kind());
+                if (corrected == null || !validImportPrefix(file, corrected)) continue;
+                packageName = corrected;
+            }
+            String correctedParent = packageName.isEmpty() ? "" : packageName + ".";
+            String oldParent = correctedParent.equals(parent) ? null : parent;
+            String newParent = oldParent == null ? null : correctedParent;
+            PsiPackage pkg = facade.findPackage(packageName);
+            String qualified = correctedParent + v.name();
+            if (validImportPrefix(file, qualified))
+                add(out, new Candidate(v.name(), v.kind(), null, oldParent, newParent));
             var subNames = new TreeSet<String>(Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder()));
-            for (PsiPackage sub : pkg.getSubPackages(scope(file))) {
+            if (pkg != null) for (PsiPackage sub : pkg.getSubPackages(scope(file))) {
                 ProgressManager.checkCanceled();
                 String n = sub.getName();
                 if (n != null && n.startsWith(v.name())) subNames.add(n);
             }
+            subNames.addAll(IrkutJavaPackageFallback.children(file, packageName, v.name()));
             for (String n : subNames) {
-                add(out, new Candidate(n, v.kind(), null));
+                add(out, new Candidate(n, v.kind(), null, oldParent, newParent));
                 if (out.size() >= 20) break;
             }
             if (out.size() >= 20) break;
-            if (packageName.isEmpty()) continue;
+            if (pkg == null || packageName.isEmpty()) continue;
             PsiClass[] classes = pkg.getClasses(scope(file));
             if (classes.length > 512) continue;
             for (PsiClass c : classes) {
                 ProgressManager.checkCanceled();
                 String n = c.getName();
-                if (n != null && n.startsWith(v.name()) && c.hasModifierProperty(PsiModifier.PUBLIC)) add(out, new Candidate(n, v.kind(), null));
+                if (n != null && n.startsWith(v.name()) && c.hasModifierProperty(PsiModifier.PUBLIC))
+                    add(out, new Candidate(n, v.kind(), null, oldParent, newParent));
                 if (out.size() >= 20) break;
             }
         }
-        String original = parent + prefix;
-        if (!out.isEmpty() && (validImportPrefix(file, original) || IrkutProjectSymbols.hasImportPrefix(file, original))) return List.of();
         return List.copyOf(out);
     }
 

@@ -5,4 +5,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'irkut-idea-plugin'
+rootProject.name = 'irkut-workspace'

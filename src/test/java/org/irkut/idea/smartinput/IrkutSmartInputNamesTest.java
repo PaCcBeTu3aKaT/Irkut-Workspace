@@ -76,6 +76,14 @@ public final class IrkutSmartInputNamesTest {
         assertFalse(IrkutSmartInputNames.shouldAutoPopupImport("вывести(офмф", true, true));
         assertFalse(IrkutSmartInputNames.shouldAutoPopupImport("подключить java..геш", true, true));
     }
+    @Test public void autoPopupIncludesMembersAndTypes() {
+        assertTrue(IrkutSmartInputNames.shouldAutoPopup("пусть значение = новый Сщд", true, true));
+        assertTrue(IrkutSmartInputNames.shouldAutoPopup("точка.х", true, true));
+        assertTrue(IrkutSmartInputNames.shouldAutoPopup("точка.пуе", true, true));
+        assertFalse(IrkutSmartInputNames.shouldAutoPopup("пусть скорость", true, true));
+        assertFalse(IrkutSmartInputNames.shouldAutoPopup("модуль офмф", true, true));
+        assertFalse(IrkutSmartInputNames.shouldAutoPopup("точка.х", false, false));
+    }
     @Test public void alphabetAndUnicode() {
         assertEquals("latin", IrkutSmartInputNames.alphabet("x"));
         assertEquals("cyrillic", IrkutSmartInputNames.alphabet("х"));

@@ -61,6 +61,25 @@ public final class IrkutSmartInputNames {
         return segment.length() >= 2 && !variants(segment, layout, homoglyphs).isEmpty();
     }
 
+    static boolean shouldAutoPopup(String line, boolean layout, boolean homoglyphs) {
+        if (shouldAutoPopupImport(line, layout, homoglyphs)) return true;
+        String trimmed = line.stripLeading();
+        if (trimmed.startsWith("подключить") || trimmed.startsWith("модуль")) return false;
+        int end = line.length(), start = end;
+        while (start > 0 && Character.isUnicodeIdentifierPart(line.charAt(start - 1))) start--;
+        String prefix = line.substring(start, end);
+        if (prefix.isEmpty() || !validPath(prefix)) return false;
+        var variants = variants(prefix, layout, homoglyphs);
+        if (variants.isEmpty()) return false;
+        String before = line.substring(0, start).stripTrailing();
+        if (before.matches("(?s).*(?:^|[^\\p{L}\\p{N}_])(?:пусть|перем|функция|класс|интерфейс|перечисление|свойство|для|поймать)$"))
+            return false;
+        if (before.endsWith(".")) return prefix.length() >= 2
+                || variants.stream().anyMatch(v -> v.kind() == Kind.HOMOGLYPH);
+        if (prefix.length() >= 3 && variants.stream().anyMatch(v -> Character.isUpperCase(v.name().charAt(0)))) return true;
+        return prefix.length() >= 3;
+    }
+
     static List<String> rankedClassPrefixes(String[] sorted, String prefix, int limit, Runnable checkCanceled) {
         if (prefix.isEmpty() || limit <= 0) return List.of();
         int at = Arrays.binarySearch(sorted, prefix);

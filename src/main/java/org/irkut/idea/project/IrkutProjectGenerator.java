@@ -72,11 +72,16 @@ public final class IrkutProjectGenerator {
         Map<String, String> files = files(options);
         List<String> dirs = List.of("src/main/irk", "src/main/resources", "src/test/irk");
         for (String relative : dirs) checkPath(root, root.resolve(relative), false);
-        for (String relative : files.keySet()) checkPath(root, root.resolve(relative), true);
+        for (String relative : files.keySet()) {
+            Path target = root.resolve(relative);
+            if (relative.equals(".gitignore") && Files.isRegularFile(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+            checkPath(root, target, true);
+        }
         Files.createDirectories(root);
         for (String relative : dirs) Files.createDirectories(root.resolve(relative));
         for (var entry : files.entrySet()) {
             Path file = root.resolve(entry.getKey());
+            if (entry.getKey().equals(".gitignore") && Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
             Files.createDirectories(file.getParent());
             Files.writeString(file, entry.getValue(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         }

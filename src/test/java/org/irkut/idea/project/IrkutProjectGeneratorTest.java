@@ -49,6 +49,14 @@ public class IrkutProjectGeneratorTest {
         assertFalse(Files.exists(root.resolve("src")));
     }
 
+    @Test public void preservesExistingGitIgnore() throws IOException {
+        Path root = temp.newFolder().toPath();
+        Files.writeString(root.resolve(".gitignore"), "custom/\n");
+        IrkutProjectGenerator.generate(root, options("Тест", IrkutProjectGenerator.Kind.APPLICATION, true));
+        assertEquals("custom/\n", Files.readString(root.resolve(".gitignore")));
+        assertTrue(Files.isRegularFile(root.resolve("irk.toml")));
+    }
+
     @Test public void requiresFullSdkForGradle() throws IOException {
         Path root = temp.newFolder().toPath();
         var options = new IrkutProjectGenerator.Options("Тест", IrkutProjectGenerator.Kind.APPLICATION, IrkutProjectGenerator.Build.GRADLE, true, root);

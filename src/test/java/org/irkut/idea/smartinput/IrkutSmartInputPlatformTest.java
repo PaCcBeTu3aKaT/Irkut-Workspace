@@ -101,6 +101,18 @@ public final class IrkutSmartInputPlatformTest extends BasePlatformTestCase {
         leaf("подключить <caret>офмф\n");
         assertTrue(myFixture.doHighlighting().stream().anyMatch(h -> h.getDescription() != null && h.getDescription().contains("офмф → java")));
     }
+    public void testCompletionRepairsEarlierPackageSegment() {
+        myFixture.configureByText("smart.irk", "подключить офмф.геш<caret>\n");
+        myFixture.completeBasic();
+        var names = myFixture.getLookupElementStrings();
+        assertNotNull(names);
+        assertTrue(names.toString(), names.contains("util"));
+        var lookup = myFixture.getLookup();
+        assertNotNull(lookup);
+        lookup.setCurrentItem(lookup.getItems().stream().filter(x -> x.getLookupString().equals("util")).findFirst().orElseThrow());
+        myFixture.finishLookup(com.intellij.codeInsight.lookup.Lookup.NORMAL_SELECT_CHAR);
+        assertEquals("подключить java.util\n", myFixture.getFile().getText());
+    }
     public void testMissingImportNotCorrected() {
         assertTrue(corrections("подключить <caret>офмф.invalid.ФккфнДшые\n").isEmpty());
     }

@@ -8,6 +8,12 @@ import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.module.ModuleManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.ModuleRootManager;
+import com.intellij.openapi.roots.ProjectRootManager;
+import com.intellij.openapi.projectRoots.JavaSdk;
+import com.intellij.openapi.projectRoots.ProjectJdkTable;
+import com.intellij.openapi.projectRoots.Sdk;
+import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
+import com.intellij.openapi.ui.TextFieldWithBrowseButton;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.dsl.builder.Panel;
@@ -22,9 +28,9 @@ import org.jetbrains.annotations.NotNull;
 import javax.swing.Icon;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
-import javax.swing.JTextField;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 
 public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectWizard {
     @Override public @NotNull String getName() { return "Irkut"; }
@@ -36,13 +42,17 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
     private static final class Step extends AbstractNewProjectWizardStep {
         private final JComboBox<String> kind = new JComboBox<>(new String[]{msg("wizard.console"), msg("wizard.library")});
         private final JComboBox<String> build = new JComboBox<>(new String[]{msg("wizard.standalone"), "Gradle"});
-        private final JTextField sdk = new JTextField(32);
-        private final JTextField java = new JTextField(32);
-        private final JTextField gradle = new JTextField(32);
+        private final TextFieldWithBrowseButton sdk = new TextFieldWithBrowseButton();
+        private final TextFieldWithBrowseButton java = new TextFieldWithBrowseButton();
+        private final TextFieldWithBrowseButton gradle = new TextFieldWithBrowseButton();
         private final JCheckBox sample = new JCheckBox(msg("wizard.sample"), true);
 
         private Step(NewProjectWizardStep parent) {
             super(parent);
+            sdk.addBrowseFolderListener(null, FileChooserDescriptorFactory.createSingleFolderDescriptor());
+            java.addBrowseFolderListener(null, FileChooserDescriptorFactory.createSingleFolderDescriptor());
+            gradle.addBrowseFolderListener(null, FileChooserDescriptorFactory.createSingleFileDescriptor());
+            for (var field : new TextFieldWithBrowseButton[]{sdk, java, gradle}) field.getTextField().setColumns(32);
             Path compiler = IrkutCompilerLocator.find(null);
             if (compiler != null) {
                 Path dist = compiler.getParent();
@@ -76,8 +86,11 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
             var selectedBuild = build.getSelectedIndex() == 0 ? IrkutProjectGenerator.Build.STANDALONE : IrkutProjectGenerator.Build.GRADLE;
             if (!sdk.getText().isBlank() && IrkutCompilerLocator.find(base, sdk.getText()) == null)
                 throw new IllegalArgumentException(msg("wizard.invalid.sdk"));
-            if (!java.getText().isBlank() && IrkutJavaExecutable.find(java.getText(), 27, null) == null)
+            Path selectedJava = IrkutJavaExecutable.find(java.getText(), 27, null);
+            if (!java.getText().isBlank() && selectedJava == null)
                 throw new IllegalArgumentException(msg("wizard.invalid.java"));
+            Path javaHome = selectedJava == null ? null : IrkutJavaExecutable.home(selectedJava);
+            Sdk projectSdk = javaHome == null ? null : findOrCreateSdk(javaHome);
             try {
                 IrkutProjectGenerator.generate(root, new IrkutProjectGenerator.Options(project.getName(), selectedKind, selectedBuild, sample.isSelected(), sdkRoot));
             } catch (IOException error) {
@@ -88,6 +101,11 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
             if (folder == null) return;
             folder.refresh(false, true);
             ApplicationManager.getApplication().runWriteAction(() -> {
+                if (projectSdk != null) {
+                    var table = ProjectJdkTable.getInstance();
+                    if (Arrays.stream(table.getAllJdks()).noneMatch(jdk -> jdk == projectSdk)) table.addJdk(projectSdk);
+                    ProjectRootManager.getInstance(project).setProjectSdk(projectSdk);
+                }
                 if (ModuleManager.getInstance(project).getModules().length != 0) return;
                 var module = ModuleManager.getInstance(project).newModule(root.resolve(project.getName() + ".iml").toString(), "JAVA_MODULE");
                 var model = ModuleRootManager.getInstance(module).getModifiableModel();
@@ -100,6 +118,15 @@ public final class IrkutNewProjectWizard implements LanguageGeneratorNewProjectW
                 model.commit();
             });
         }
+    }
+
+    private static Sdk findOrCreateSdk(Path home) {
+        String path = home.toAbsolutePath().normalize().toString().replace('\\', '/');
+        for (Sdk sdk : ProjectJdkTable.getInstance().getAllJdks()) {
+            String sdkHome = sdk.getHomePath();
+            if (sdk.getSdkType() instanceof JavaSdk && sdkHome != null && sdkHome.replace('\\', '/').equals(path)) return sdk;
+        }
+        return JavaSdk.getInstance().createJdk("Irkut JDK " + home.getFileName(), path, false);
     }
 
     private static String msg(String key) { return IrkutBundle.message(key); }

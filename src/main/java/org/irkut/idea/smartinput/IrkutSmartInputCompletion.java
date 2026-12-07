@@ -23,18 +23,20 @@ public final class IrkutSmartInputCompletion {
     }
 
     public static void add(CompletionResultSet result, PsiFile file, int offset, String prefix, String receiver, Map<String, PsiElement> visible, boolean globalPrefix) {
-        if (prefix.isEmpty() || IrkutSmartInputResolver.variants(file, prefix).isEmpty()) return;
+        if (prefix.isEmpty()) return;
         int start = offset - prefix.length();
         PsiElement leaf = file.findElementAt(start);
         if (leaf == null || IrkutSmartInputResolver.declaration(leaf)) return;
         var owner = IrkutSmartInputResolver.importOwner(leaf);
+        if (owner != null) result.withPrefixMatcher(prefix).restartCompletionOnAnyPrefixChange();
+        if (IrkutSmartInputResolver.variants(file, prefix).isEmpty()) return;
         String text = file.getText();
         int end = offset;
         while (end < text.length() && Character.isUnicodeIdentifierPart(text.charAt(end))) end++;
         final String suffix = text.substring(offset, end);
         var candidates = owner == null ? IrkutSmartInputResolver.candidates(file, start, end, prefix, receiver, visible, true, globalPrefix)
                 : IrkutSmartInputResolver.importCompletion(file, owner, start, prefix);
-        if (owner != null || !candidates.isEmpty()) result.restartCompletionOnAnyPrefixChange();
+        if (owner != null || !candidates.isEmpty()) result.withPrefixMatcher(prefix).restartCompletionOnAnyPrefixChange();
         for (var candidate : candidates) {
             var item = LookupElementBuilder.create(candidate, candidate.name()).withTailText(IrkutSmartInputResolver.tail(candidate), true)
                     .withInsertHandler((ctx, selected) -> {
@@ -43,6 +45,11 @@ public final class IrkutSmartInputCompletion {
                         if (!suffix.isEmpty() && tail + suffix.length() <= doc.getTextLength()
                                 && doc.getCharsSequence().subSequence(tail, tail + suffix.length()).toString().equals(suffix))
                             doc.deleteString(tail, tail + suffix.length());
+                        if (candidate.originalParent() != null) {
+                            int parentStart = ctx.getStartOffset() - candidate.originalParent().length();
+                            if (parentStart >= 0 && doc.getCharsSequence().subSequence(parentStart, ctx.getStartOffset()).toString().equals(candidate.originalParent()))
+                                doc.replaceString(parentStart, ctx.getStartOffset(), candidate.correctedParent());
+                        }
                         if (candidate.importName() != null) IrkutLibraryContext.insertImport(ctx, candidate.importName());
                     });
             result.withPrefixMatcher(new CorrectedPrefix(prefix, candidate.kind())).addElement(

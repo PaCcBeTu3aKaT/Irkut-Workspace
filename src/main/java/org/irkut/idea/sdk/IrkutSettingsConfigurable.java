@@ -31,7 +31,7 @@ public final class IrkutSettingsConfigurable implements Configurable {
 
     @Override
     public @Nls String getDisplayName() {
-        return "Irkut";
+        return "Irkut Workspace";
     }
 
     @Override

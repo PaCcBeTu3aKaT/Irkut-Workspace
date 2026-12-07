@@ -51,6 +51,14 @@ public final class IrkutCompletionContributor extends CompletionContributor {
                         int offset = Math.max(0, Math.min(parameters.getOffset(), text.length()));
                         IrkutCompletionContext query = IrkutCompletionContext.at(text, offset);
                         String receiver = query.receiver();
+                        int prefixStart = offset - query.prefix().length();
+                        PsiElement prefixLeaf = prefixStart < file.getTextLength() ? file.findElementAt(prefixStart) : null;
+                        if (prefixLeaf != null && org.irkut.idea.smartinput.IrkutSmartInputResolver.importOwner(prefixLeaf) != null
+                                && org.irkut.idea.smartinput.IrkutSmartInputNames.hasCyrillic(query.prefix())) {
+                            IrkutSmartInputCompletion.add(result, file, offset, query.prefix(), null, Map.of(), true);
+                            result.restartCompletionWhenNothingMatches();
+                            return;
+                        }
                         if (query.afterDot() && receiver == null) {
                             IrkutSmartInputCompletion.add(result, file, offset, query.prefix(), null, Map.of(), parameters.getInvocationCount() > 0);
                             return;

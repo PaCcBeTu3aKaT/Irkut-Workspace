@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <idea-plugin>
     <id>org.irkut.idea</id>
-    <name>Irkut</name>
+    <name>Irkut Workspace</name>
     <version>1.1.0</version>
-    <vendor url="https://github.com/PaCcBeTu3aKaT/Irkut">Irkut</vendor>
+    <vendor url="https://github.com/PaCcBeTu3aKaT/Irkut-Workspace">Irkut</vendor>
     <description><![CDATA[
-        <p>Поддержка языка программирования «Иркут» 2.x в IntelliJ IDEA.</p>
+        <p>Irkut Workspace — среда разработки для языка программирования «Иркут» в IntelliJ IDEA.</p>
         <ul>
             <li>Подсветка, автодополнение, навигация, вывод типов и форматирование.</li>
             <li>Семантическая диагностика и быстрые исправления.</li>
-            <li>Запуск, сборка и интеграция с Java и Gradle.</li>
+            <li>Мастер создания проектов, настройка SDK, шаблоны, запуск и сборка с Java и Gradle.</li>
             <li>Умный ввод: исправление раскладки и латинские омоглифы.</li>
             <li>Интерактивные цветовые маркеры для libGDX, JavaFX и AWT.</li>
         </ul>
@@ -17,7 +17,7 @@
     ]]></description>
     <change-notes><![CDATA[
         <p>1.1.0 — мастер проекта, шаблоны исходников, выбор SDK и системы сборки; проверка и прямая публикация установочного ZIP.</p>
-        <p>1.0.1-fix3 — умный ввод, контекстные подсказки раскладки и алфавита; исправлен отбор Java-классов по префиксу и очистка временных файлов диагностики; добавлены подсказки промежуточных Java-пакетов при вводе импортов.</p>
+        <p>Умный ввод: автоматический вызов подсказок, поддержка последовательности неверно набранных сегментов Java-импорта и стандартных Java-пакетов без настроенного SDK.</p>
     ]]></change-notes>
     <idea-version since-build="252"/>
     <depends>com.intellij.modules.lang</depends>
@@ -65,7 +65,7 @@
         <lang.documentationProvider language="Irkut" implementationClass="org.irkut.idea.codeInsight.IrkutDocumentationProvider"/>
         <lang.foldingBuilder language="Irkut" implementationClass="org.irkut.idea.folding.IrkutFoldingBuilder"/>
         <annotator language="Irkut" implementationClass="org.irkut.idea.codeInsight.IrkutSyntaxQuickFixAnnotator"/>
-        <projectConfigurable id="irkut.settings" displayName="Irkut" instance="org.irkut.idea.sdk.IrkutSettingsConfigurable" parentId="language" nonDefaultProject="true"/>
+        <projectConfigurable id="irkut.settings" displayName="Irkut Workspace" instance="org.irkut.idea.sdk.IrkutSettingsConfigurable" parentId="language" nonDefaultProject="true"/>
         <configurationType implementation="org.irkut.idea.run.IrkutRunConfigurationType"/>
         <runConfigurationProducer implementation="org.irkut.idea.run.IrkutRunConfigurationProducer"/>
     </extensions>
