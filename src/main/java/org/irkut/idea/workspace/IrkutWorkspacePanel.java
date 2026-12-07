@@ -5,13 +5,20 @@ import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
+import com.intellij.openapi.fileChooser.FileChooser;
+import com.intellij.openapi.fileChooser.FileChooserDescriptor;
+import com.intellij.openapi.ui.Messages;
+import org.irkut.idea.project.IrkutGradleBridge;
+import org.irkut.idea.run.IrkutLaunchPlan;
+import java.nio.file.Path;
+import java.io.IOException;
 import com.intellij.openapi.module.ModuleManager;
 import com.intellij.openapi.options.ShowSettingsUtil;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.LibraryOrderEntry;
 import com.intellij.openapi.roots.ModuleRootManager;
 import com.intellij.openapi.roots.OrderRootType;
-import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiDocumentManager;
@@ -35,10 +42,8 @@ import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -56,8 +61,14 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     private final JButton importType = new JButton();
     private final JButton refreshResources = new JButton();
     private final JButton openResource = new JButton();
+    private final JButton createResourceFolder = new JButton();
+    private final JButton importResource = new JButton();
+    private boolean resourceBusy;
     private final JButton refreshDependencies = new JButton();
     private final JButton openDependency = new JButton();
+    private final JButton addDependency = new JButton();
+    private final JButton removeDependency = new JButton();
+    private final JButton syncDependencies = new JButton();
     private final JButton settings = new JButton();
     private final JButton compilerHelp = new JButton();
     private final JButton workspaceHelp = new JButton();
@@ -141,7 +152,7 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
             }
             @Override public void treeWillCollapse(TreeExpansionEvent event) {}
         });
-        resources.addTreeSelectionListener(event -> openResource.setEnabled(selectedResource() != null && !selectedResource().isDirectory()));
+        resources.addTreeSelectionListener(event -> updateResourceButtons());
         resources.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent event) {
                 if (event.getClickCount() == 2 && resources.getPathForLocation(event.getX(), event.getY()) != null) open(selectedResource());
@@ -150,15 +161,16 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         refreshResources.addActionListener(event -> refreshResourceTree());
         openResource.addActionListener(event -> open(selectedResource()));
         page.add(new JBScrollPane(resources), BorderLayout.CENTER);
-        page.add(buttons(resourceStatus, refreshResources, openResource), BorderLayout.SOUTH);
+        createResourceFolder.addActionListener(event -> createResourceFolder());
+        importResource.addActionListener(event -> importResources());
+        page.add(buttons(resourceStatus, refreshResources, openResource, createResourceFolder, importResource), BorderLayout.SOUTH);
         return page;
     }
 
     private JPanel dependencyPage() {
         var page = new JPanel(new BorderLayout(0, 4));
         dependencies.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        dependencies.addListSelectionListener(event -> openDependency.setEnabled(dependencies.getSelectedValue() != null
-                && dependencies.getSelectedValue().file() != null));
+        dependencies.addListSelectionListener(event -> updateDependencyButtons());
         dependencies.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent event) {
                 if (event.getClickCount() == 2) openSelectedDependency();
@@ -167,7 +179,10 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         refreshDependencies.addActionListener(event -> refreshDependencyList());
         openDependency.addActionListener(event -> openSelectedDependency());
         page.add(new JBScrollPane(dependencies), BorderLayout.CENTER);
-        page.add(buttons(dependencyStatus, refreshDependencies, openDependency), BorderLayout.SOUTH);
+        addDependency.addActionListener(event -> editDependency(false));
+        removeDependency.addActionListener(event -> editDependency(true));
+        syncDependencies.addActionListener(event -> syncGradle());
+        page.add(buttons(dependencyStatus, refreshDependencies, openDependency, addDependency, removeDependency, syncDependencies), BorderLayout.SOUTH);
         return page;
     }
 
@@ -191,13 +206,12 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         return page;
     }
 
-    private static JPanel buttons(JLabel label, JButton first, JButton second) {
+    private static JPanel buttons(JLabel label, JButton... buttons) {
         var panel = new JPanel(new BorderLayout());
         panel.add(label, BorderLayout.NORTH);
-        var row = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
-        row.add(first);
-        row.add(second);
-        panel.add(row, BorderLayout.SOUTH);
+        var rows = new JPanel(new java.awt.GridLayout(0, 2, 4, 4));
+        for (var button : buttons) rows.add(button);
+        panel.add(rows, BorderLayout.SOUTH);
         return panel;
     }
 
@@ -220,6 +234,11 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         importType.setText(msg("workspace.import"));
         openResource.setText(msg("workspace.open"));
         openDependency.setText(msg("workspace.open"));
+        createResourceFolder.setText(msg("workspace.new.folder"));
+        importResource.setText(msg("workspace.import.files"));
+        addDependency.setText(msg("workspace.add.dependency"));
+        removeDependency.setText(msg("workspace.remove.dependency"));
+        syncDependencies.setText(msg("workspace.sync.gradle"));
         settings.setText(msg("workspace.settings"));
         compilerHelp.setText(msg("workspace.compiler"));
         workspaceHelp.setText(msg("workspace.documentation"));
@@ -301,8 +320,9 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
             return;
         }
         boolean[] inserted = {false};
-        WriteCommandAction.runWriteCommandAction(project, () ->
-                inserted[0] = IrkutLibraryContext.insertImport(file, document, type.qualifiedName()));
+        WriteCommandAction.runWriteCommandAction(project, () -> {
+            inserted[0] = IrkutLibraryContext.insertImport(file, document, type.qualifiedName());
+        });
         selectionStatus.setText(msg(inserted[0] ? "workspace.imported" : "workspace.import.skipped"));
     }
 
@@ -325,7 +345,7 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         var root = new DefaultMutableTreeNode();
         VirtualFile projectDir = projectRoot();
         if (projectDir != null) {
-            for (String relative : List.of("src/main/resources", "src/test/resources", "assets", "resources")) {
+            for (String relative : IrkutWorkspaceResources.ROOTS) {
                 VirtualFile file = projectDir.findFileByRelativePath(relative);
                 if (file != null && file.isDirectory()) {
                     var node = new ResourceNode(file);
@@ -336,7 +356,65 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         }
         resources.setModel(new DefaultTreeModel(root));
         resourceStatus.setText(root.getChildCount() == 0 ? msg("workspace.no.resources") : msg("workspace.resource.roots"));
-        openResource.setEnabled(false);
+        updateResourceButtons();
+    }
+
+    private void updateResourceButtons() {
+        var selected = selectedResource();
+        boolean valid = selected != null && selected.isValid();
+        openResource.setEnabled(valid && !selected.isDirectory());
+        boolean folder = valid && selected.isDirectory() && selected.isInLocalFileSystem() && !resourceBusy;
+        createResourceFolder.setEnabled(folder);
+        importResource.setEnabled(folder);
+        refreshResources.setEnabled(!resourceBusy);
+    }
+
+    private void createResourceFolder() {
+        var selected = selectedResource();
+        if (selected == null || !selected.isDirectory() || resourceBusy) return;
+        String name = Messages.showInputDialog(project, msg("workspace.folder.prompt"), msg("workspace.new.folder"), Messages.getQuestionIcon());
+        if (name == null) return;
+        resourceOperation(selected, (base, target) -> IrkutWorkspaceResources.createFolder(base, target, name));
+    }
+
+    private void importResources() {
+        var selected = selectedResource();
+        if (selected == null || !selected.isDirectory() || resourceBusy) return;
+        var descriptor = new FileChooserDescriptor(true, false, false, false, false, true);
+        descriptor.setTitle(msg("workspace.import.files"));
+        var files = FileChooser.chooseFiles(descriptor, project, null);
+        if (files.length == 0) return;
+        if (Arrays.stream(files).anyMatch(file -> !file.isInLocalFileSystem() || file.isDirectory())) return;
+        var paths = Arrays.stream(files).map(file -> Path.of(file.getPath())).toList();
+        resourceOperation(selected, (base, target) -> IrkutWorkspaceResources.copyFiles(base, target, paths));
+    }
+
+    @FunctionalInterface
+    private interface ResourceOperation { void run(Path base, Path target) throws IOException; }
+
+    private void resourceOperation(VirtualFile selected, ResourceOperation operation) {
+        String basePath = project.getBasePath();
+        if (basePath == null) return;
+        Path base = Path.of(basePath), target = Path.of(selected.getPath());
+        resourceBusy = true;
+        updateResourceButtons();
+        resourceStatus.setText(msg("workspace.working"));
+        ApplicationManager.getApplication().executeOnPooledThread(() -> {
+            String error = null;
+            try {
+                operation.run(base, target);
+            } catch (IOException | IllegalArgumentException ex) {
+                error = ex.getMessage();
+            }
+            selected.refresh(false, true);
+            String failure = error;
+            SwingUtilities.invokeLater(() -> {
+                if (disposed || project.isDisposed()) return;
+                resourceBusy = false;
+                refreshResourceTree();
+                resourceStatus.setText(failure == null ? msg("workspace.resource.done") : msg("workspace.error") + ": " + failure);
+            });
+        });
     }
 
     private void loadChildren(ResourceNode node) {
@@ -356,7 +434,8 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         return selected instanceof ResourceNode node ? node.file : null;
     }
 
-    private record Dependency(String title, VirtualFile file) {
+    private record Dependency(String title, VirtualFile file, String coordinate) {
+        Dependency(String title, VirtualFile file) { this(title, file, null); }
         @Override public String toString() { return title; }
     }
 
@@ -367,6 +446,18 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
             for (String name : List.of("irk.toml", "irk.lock", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")) {
                 VirtualFile file = base.findChild(name);
                 if (file != null && !file.isDirectory()) entries.put("0" + name, new Dependency(name, file));
+            }
+        }
+        var script = managedBuildFile();
+        if (script != null) {
+            var document = FileDocumentManager.getInstance().getDocument(script);
+            if (document != null) {
+                try {
+                    for (String coordinate : IrkutWorkspaceDependencies.entries(document.getText()))
+                        entries.put("0-managed-" + coordinate, new Dependency(coordinate + " · Workspace", script, coordinate));
+                } catch (IllegalArgumentException ex) {
+                    entries.put("0-invalid", new Dependency(msg("workspace.invalid.block"), script));
+                }
             }
         }
         var sdkRoots = project.getService(IrkutSdkLibraryService.class).roots();
@@ -383,7 +474,70 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         dependencyModel.clear();
         entries.values().forEach(dependencyModel::addElement);
         dependencyStatus.setText(entries.isEmpty() ? msg("workspace.no.dependencies") : msg("workspace.dependency.entries") + ": " + entries.size());
-        openDependency.setEnabled(false);
+        updateDependencyButtons();
+    }
+
+    private VirtualFile managedBuildFile() {
+        var base = projectRoot();
+        if (base == null || !IrkutLaunchPlan.managedProject(Path.of(base.getPath()))) return null;
+        VirtualFile script = base.findChild("build.gradle.kts");
+        return script != null ? script : base.findChild("build.gradle");
+    }
+
+    private void updateDependencyButtons() {
+        var selected = dependencies.getSelectedValue();
+        openDependency.setEnabled(selected != null && selected.file() != null);
+        var script = managedBuildFile();
+        addDependency.setEnabled(script != null && script.isWritable());
+        removeDependency.setEnabled(script != null && script.isWritable() && selected != null && selected.coordinate() != null);
+        syncDependencies.setEnabled(script != null && project.getService(IrkutGradleBridge.class) != null);
+    }
+
+    private void editDependency(boolean remove) {
+        var script = managedBuildFile();
+        if (script == null || !script.isWritable()) return;
+        var document = FileDocumentManager.getInstance().getDocument(script);
+        if (document == null || !document.isWritable()) return;
+        String coordinate;
+        if (remove) {
+            var selected = dependencies.getSelectedValue();
+            if (selected == null || selected.coordinate() == null) return;
+            coordinate = selected.coordinate();
+            if (Messages.showYesNoDialog(project, msg("workspace.remove.prompt") + " " + coordinate,
+                    msg("workspace.remove.dependency"), Messages.getQuestionIcon()) != Messages.YES) return;
+        } else {
+            coordinate = Messages.showInputDialog(project, msg("workspace.coordinate.prompt"),
+                    msg("workspace.add.dependency"), Messages.getQuestionIcon());
+            if (coordinate == null) return;
+        }
+        try {
+            String before = document.getText();
+            String after = remove ? IrkutWorkspaceDependencies.remove(before, coordinate)
+                    : IrkutWorkspaceDependencies.add(before, coordinate);
+            if (!before.equals(after)) {
+                WriteCommandAction.runWriteCommandAction(project, () -> { document.setText(after); });
+                FileDocumentManager.getInstance().saveDocument(document);
+            }
+            refreshDependencyList();
+            dependencyStatus.setText(msg("workspace.dependency.changed"));
+        } catch (IllegalArgumentException ex) {
+            dependencyStatus.setText(msg("workspace.error") + ": " + ex.getMessage());
+        }
+    }
+
+    private void syncGradle() {
+        var bridge = project.getService(IrkutGradleBridge.class);
+        var script = managedBuildFile();
+        String base = project.getBasePath();
+        if (bridge == null || script == null || base == null) return;
+        var document = FileDocumentManager.getInstance().getDocument(script);
+        if (document != null) FileDocumentManager.getInstance().saveDocument(document);
+        try {
+            bridge.sync(project, Path.of(base));
+            dependencyStatus.setText(msg("workspace.sync.requested"));
+        } catch (RuntimeException error) {
+            dependencyStatus.setText(msg("workspace.error") + ": " + error.getMessage());
+        }
     }
 
     private void openSelectedDependency() {

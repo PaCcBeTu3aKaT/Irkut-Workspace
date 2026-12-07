@@ -13,6 +13,17 @@ import org.jetbrains.plugins.gradle.util.GradleConstants;
 import java.nio.file.Path;
 
 public final class IrkutGradleBridgeImpl implements IrkutGradleBridge {
+    @Override public void sync(Project project, Path root) {
+        if (project.isDisposed()) return;
+        String path = root.toAbsolutePath().normalize().toString().replace('\\', '/');
+        if (GradleSettings.getInstance(project).getLinkedProjectSettings(path) == null) {
+            link(project, root);
+            return;
+        }
+        ExternalSystemUtil.refreshProject(path, new ImportSpecBuilder(project, GradleConstants.SYSTEM_ID)
+                .use(ProgressExecutionMode.IN_BACKGROUND_ASYNC));
+    }
+
     @Override public void link(Project project, Path root) {
         if (project.isDisposed()) return;
         String path = root.toAbsolutePath().normalize().toString().replace('\\', '/');
