@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list>
+    <option name="IRKUT_KEYWORD">
+        <value>
+            <option name="FOREGROUND" value="C792EA" />
+        </value>
+    </option>
+    <option name="IRKUT_MODIFIER">
+        <value>
+            <option name="FOREGROUND" value="C792EA" />
+        </value>
+    </option>
+    <option name="IRKUT_BUILTIN">
+        <value>
+            <option name="FOREGROUND" value="82AAFF" />
+        </value>
+    </option>
+    <option name="IRKUT_TYPE">
+        <value>
+            <option name="FOREGROUND" value="FFCB80" />
+        </value>
+    </option>
+    <option name="IRKUT_LITERAL">
+        <value>
+            <option name="FOREGROUND" value="C792EA" />
+        </value>
+    </option>
+    <option name="IRKUT_NUMBER">
+        <value>
+            <option name="FOREGROUND" value="F5A97F" />
+        </value>
+    </option>
+    <option name="IRKUT_STRING">
+        <value>
+            <option name="FOREGROUND" value="A5D6A7" />
+        </value>
+    </option>
+    <option name="IRKUT_COMMENT">
+        <value>
+            <option name="FOREGROUND" value="858F9C" />
+        </value>
+    </option>
+    <option name="IRKUT_CLASS_DECLARATION">
+        <value>
+            <option name="FOREGROUND" value="FFCB80" />
+        </value>
+    </option>
+    <option name="IRKUT_CLASS_REFERENCE">
+        <value>
+            <option name="FOREGROUND" value="FFCB80" />
+        </value>
+    </option>
+    <option name="IRKUT_METHOD_DECLARATION">
+        <value>
+            <option name="FOREGROUND" value="82AAFF" />
+        </value>
+    </option>
+    <option name="IRKUT_METHOD_CALL">
+        <value>
+            <option name="FOREGROUND" value="82AAFF" />
+        </value>
+    </option>
+    <option name="IRKUT_FIELD">
+        <value>
+            <option name="FOREGROUND" value="B4A7CF" />
+        </value>
+    </option>
+    <option name="IRKUT_PARAMETER">
+        <value>
+            <option name="FOREGROUND" value="E6BC8A" />
+        </value>
+    </option>
+    <option name="IRKUT_VARIABLE">
+        <value>
+            <option name="FOREGROUND" value="D4D7DE" />
+        </value>
+    </option>
+</list>

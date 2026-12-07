@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<idea-plugin>
+    <id>org.irkut.idea</id>
+    <name>Irkut</name>
+    <version>1.0.1-fix3</version>
+    <vendor url="https://github.com/PaCcBeTu3aKaT/Irkut">Irkut</vendor>
+    <description><![CDATA[
+        <p>Поддержка языка программирования «Иркут» 2.x в IntelliJ IDEA.</p>
+        <ul>
+            <li>Подсветка, автодополнение, навигация, вывод типов и форматирование.</li>
+            <li>Семантическая диагностика и быстрые исправления.</li>
+            <li>Запуск, сборка и интеграция с Java и Gradle.</li>
+            <li>Умный ввод: исправление раскладки и латинские омоглифы.</li>
+            <li>Интерактивные цветовые маркеры для libGDX, JavaFX и AWT.</li>
+        </ul>
+        <p>Russian and English plugin interface. Requires a separate Irkut SDK and JDK 27 for compiler operations. The plugin itself targets Java 21.</p>
+    ]]></description>
+    <change-notes><![CDATA[
+        <p>1.0.1-fix3 — умный ввод, контекстные подсказки раскладки и алфавита; исправлен отбор Java-классов по префиксу и очистка временных файлов диагностики; добавлены подсказки промежуточных Java-пакетов при вводе импортов.</p>
+    ]]></change-notes>
+    <idea-version since-build="252"/>
+    <depends>com.intellij.modules.lang</depends>
+    <depends>com.intellij.java</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType name="Irkut"
+                  implementationClass="org.irkut.idea.lang.IrkutFileType"
+                  fieldName="INSTANCE"
+                  language="Irkut"
+                  extensions="irk"/>
+        <lang.parserDefinition language="Irkut" implementationClass="org.irkut.idea.parser.IrkutParserDefinition"/>
+        <lang.syntaxHighlighterFactory language="Irkut" implementationClass="org.irkut.idea.highlight.IrkutSyntaxHighlighterFactory"/>
+        <codeInsight.inlayProvider language="Irkut" implementationClass="org.irkut.idea.color.IrkutColorInlayProvider"/>
+        <colorSettingsPage implementation="org.irkut.idea.highlight.IrkutColorSettingsPage"/>
+        <additionalTextAttributes scheme="Darcula" file="colorSchemes/IrkutDark.xml"/>
+        <additionalTextAttributes scheme="Dark" file="colorSchemes/IrkutDark.xml"/>
+        <additionalTextAttributes scheme="Default" file="colorSchemes/IrkutLight.xml"/>
+        <additionalTextAttributes scheme="Light" file="colorSchemes/IrkutLight.xml"/>
+        <annotator language="Irkut" implementationClass="org.irkut.idea.diagnostics.IrkutLocalAnnotator"/>
+        <intentionAction>
+            <className>org.irkut.idea.codeInsight.IrkutExplicitTypeIntention</className>
+            <category>Irkut</category>
+            <skipBeforeAfter>true</skipBeforeAfter>
+        </intentionAction>
+        <intentionAction>
+            <className>org.irkut.idea.codeInsight.IrkutNullableAccessIntention</className>
+            <category>Irkut</category>
+            <skipBeforeAfter>true</skipBeforeAfter>
+        </intentionAction>
+        <lang.inspectionSuppressor language="Irkut" implementationClass="org.irkut.idea.diagnostics.IrkutUnicodeInspectionSuppressor"/>
+        <externalAnnotator language="Irkut" implementationClass="org.irkut.idea.diagnostics.IrkutExternalAnnotator"/>
+        <lang.commenter language="Irkut" implementationClass="org.irkut.idea.lang.IrkutCommenter"/>
+        <lang.braceMatcher language="Irkut" implementationClass="org.irkut.idea.editing.IrkutBraceMatcher"/>
+        <lang.quoteHandler language="Irkut" implementationClass="org.irkut.idea.editing.IrkutQuoteHandler"/>
+        <annotator language="Irkut" implementationClass="org.irkut.idea.highlight.IrkutSemanticAnnotator"/>
+        <completion.contributor language="Irkut" implementationClass="org.irkut.idea.completion.IrkutCompletionContributor"/>
+        <typedHandler implementation="org.irkut.idea.smartinput.IrkutSmartInputTypedHandler" order="before completionAutoPopup"/>
+        <lang.formatter language="Irkut" implementationClass="org.irkut.idea.format.IrkutFormattingModelBuilder"/>
+        <lang.psiStructureViewFactory language="Irkut" implementationClass="org.irkut.idea.structure.IrkutStructureFactory"/>
+        <lang.namesValidator language="Irkut" implementationClass="org.irkut.idea.rename.IrkutNamesValidator"/>
+        <lang.findUsagesProvider language="Irkut" implementationClass="org.irkut.idea.resolve.IrkutFindUsagesProvider"/>
+        <codeInsight.parameterInfo language="Irkut" implementationClass="org.irkut.idea.codeInsight.IrkutParameterInfoHandler"/>
+        <codeInsight.parameterNameHints language="Irkut" implementationClass="org.irkut.idea.codeInsight.IrkutInlayHintsProvider"/>
+        <lang.documentationProvider language="Irkut" implementationClass="org.irkut.idea.codeInsight.IrkutDocumentationProvider"/>
+        <lang.foldingBuilder language="Irkut" implementationClass="org.irkut.idea.folding.IrkutFoldingBuilder"/>
+        <annotator language="Irkut" implementationClass="org.irkut.idea.codeInsight.IrkutSyntaxQuickFixAnnotator"/>
+        <projectConfigurable id="irkut.settings" displayName="Irkut" instance="org.irkut.idea.sdk.IrkutSettingsConfigurable" parentId="language" nonDefaultProject="true"/>
+        <configurationType implementation="org.irkut.idea.run.IrkutRunConfigurationType"/>
+        <runConfigurationProducer implementation="org.irkut.idea.run.IrkutRunConfigurationProducer"/>
+    </extensions>
+    <actions resource-bundle="messages.IrkutMessages">
+        <action id="Irkut.NewFile" class="org.irkut.idea.templates.IrkutNewFileAction">
+            <add-to-group group-id="NewGroup" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>
