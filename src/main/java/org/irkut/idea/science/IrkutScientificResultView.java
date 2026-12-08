@@ -40,6 +40,10 @@ final class IrkutScientificResultView extends JTabbedPane {
             final int width=columns;
             addTab(msg("science.result.table"),table(matrix.length,width,(r,c)->c<matrix[r].length?matrix[r][c]:null));
             addTab(msg("science.result.heatmap"),new Heatmap(matrix,width));
+            try {
+                addTab(msg("science.sparse.pattern"), new IrkutScientificSparseView(IrkutScientificSparse.dense(matrix)));
+            } catch (IllegalArgumentException ignored) {
+            }
         } else if (value instanceof double[] vector && vector.length>0) {
             addTab(msg("science.result.table"),table(vector.length,1,(r,c)->vector[r]));
             if (returnName.equals("иркут.математика.Комплексное") && vector.length==2) {
