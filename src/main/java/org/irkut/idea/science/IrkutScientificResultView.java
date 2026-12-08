@@ -26,7 +26,14 @@ final class IrkutScientificResultView extends JTabbedPane {
 
     void showValue(Object value, String formatted) {
         reset(formatted);
-        if (value instanceof double[][] matrix && !returnName.equals("иркут.математика.Тензор")) {
+        if (value instanceof double[][] encoded && returnName.equals("иркут.математика.Тензор")) {
+            try {
+                var tensor = new IrkutScientificTensor(encoded);
+                addTab(msg("science.tensor.slice"), new IrkutScientificTensorView(tensor));
+            } catch (IllegalArgumentException ex) {
+                addTab(msg("science.tensor.slice"), new JLabel(ex.getMessage()));
+            }
+        } else if (value instanceof double[][] matrix) {
             int columns=0;
             for (double[] row:matrix) columns=Math.max(columns,row.length);
             if (matrix.length==0 || columns==0) return;

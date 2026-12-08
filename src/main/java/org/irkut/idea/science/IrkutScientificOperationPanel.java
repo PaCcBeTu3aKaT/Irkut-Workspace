@@ -65,6 +65,15 @@ final class IrkutScientificOperationPanel extends JPanel {
                 });
                 header.add(table, BorderLayout.EAST);
             }
+            if (name.equals("иркут.математика.Тензор")) {
+                var tensor = new JButton(msg("science.tensor.edit"));
+                gridButtons.add(tensor);
+                tensor.addActionListener(e -> {
+                    String next = IrkutScientificTensorDialog.edit(this, field.getText());
+                    if (next != null) field.setText(next);
+                });
+                header.add(tensor, BorderLayout.EAST);
+            }
             row.add(header, BorderLayout.NORTH);
             if (name.equals("иркут.математика.Тензор")) field.setToolTipText(msg("science.adapter.tensor"));
             if (name.equals("иркут.математика.Комплексное")) field.setToolTipText(msg("science.adapter.complex"));
@@ -81,9 +90,11 @@ final class IrkutScientificOperationPanel extends JPanel {
         var top = new JPanel(new BorderLayout(4, 4));
         var title = new JTextArea(function.owner() + "." + function.name() + " " + function.descriptor());
         title.setEditable(false); title.setLineWrap(true); title.setWrapStyleWord(true);
+        title.setFont(new JLabel().getFont());
         top.add(title, BorderLayout.NORTH);
         var hint = new JTextArea(msg("science.operation.hint") + "\n" + msg("science.adapter.tensor") + "\n" + msg("science.adapter.complex"));
         hint.setEditable(false); hint.setLineWrap(true); hint.setWrapStyleWord(true); hint.setRows(5);
+        hint.setFont(new JLabel().getFont());
         top.add(hint, BorderLayout.CENTER);
         add(top, BorderLayout.NORTH);
         var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, input, result);

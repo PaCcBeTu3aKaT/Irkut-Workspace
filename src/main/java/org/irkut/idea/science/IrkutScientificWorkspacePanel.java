@@ -63,17 +63,21 @@ public final class IrkutScientificWorkspacePanel extends JPanel {
             }
         });
         methods.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        methods.setFixedCellHeight(Math.max(com.intellij.util.ui.JBUI.scale(25), methods.getFontMetrics(methods.getFont()).getHeight()+com.intellij.util.ui.JBUI.scale(8)));
         methods.setCellRenderer(new DefaultListCellRenderer() {
             @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
                 super.getListCellRendererComponent(list, value, index, selected, focus);
                 if (value instanceof IrkutScientificCatalogModel.Entry item) {
                     setText(item.label());
+                    setBorder(com.intellij.util.ui.JBUI.Borders.empty(3,6));
                     setToolTipText(item.function().owner() + " · " + support(item));
                 }
                 return this;
             }
         });
         details.setEditable(false); details.setLineWrap(true); details.setWrapStyleWord(true);
+        details.setFont(new JLabel().getFont());
+        details.setBorder(com.intellij.util.ui.JBUI.Borders.empty(8));
         var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JBScrollPane(methods), new JBScrollPane(details));
         split.setResizeWeight(.65);
         split.setDividerLocation(230);
@@ -171,6 +175,9 @@ public final class IrkutScientificWorkspacePanel extends JPanel {
         query.getEmptyText().setText(msg("science.catalog.search"));
         readyOnly.setText(msg("science.catalog.ready.only"));
         scope.repaint();
+        details.setFont(new JLabel().getFont());
+        methods.setFont(new JLabel().getFont());
+        methods.setFixedCellHeight(Math.max(com.intellij.util.ui.JBUI.scale(25), methods.getFontMetrics(methods.getFont()).getHeight()+com.intellij.util.ui.JBUI.scale(8)));
         filter();
     }
 
