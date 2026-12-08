@@ -108,7 +108,12 @@ final class IrkutScientificSdk {
                 if (System.nanoTime() >= deadline) throw new IOException("SDK invocation timed out");
             }
             if (Files.size(output) > 65536 || Files.size(errors) > 65536) throw new IOException("SDK output limit exceeded");
-            if (process.exitValue() != 0) throw new IOException("SDK process exited with status " + process.exitValue());
+            if (process.exitValue() != 0) {
+                String diagnostic = Files.readString(errors).strip();
+                if (diagnostic.length() > 600) diagnostic = diagnostic.substring(0, 600) + "…";
+                throw new IOException("SDK process exited with status " + process.exitValue()
+                        + (diagnostic.isEmpty() ? "" : ": " + diagnostic));
+            }
             return decode(Files.readString(output));
         } finally {
             if (process != null && process.isAlive()) {

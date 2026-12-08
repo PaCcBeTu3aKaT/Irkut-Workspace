@@ -51,7 +51,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
     private Future<?> task;
     private IrkutScientificData.Data data = new IrkutScientificData.Data(List.of(), 0, false);
-    private boolean disposed, updating;
+    private boolean disposed, updating, loading;
     private int generation;
 
     IrkutScientificEditor(Project project, VirtualFile file) {
@@ -122,9 +122,11 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
     private void reload() {
         if (disposed || project.isDisposed() || !file.isValid()) return;
         int current = ++generation;
+        loading = true;
         plotGeneration++;
         if (plotTask != null) plotTask.cancel(true);
         export.setEnabled(false);
+        stats.setListData(new String[]{msg("workspace.working")});
         if (task != null) task.cancel(true);
         if (file.getLength() > IrkutScientificData.MAX_CHARS * 4L) {
             fail(msg("science.too.large"));
@@ -141,6 +143,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
                 var parsed = IrkutScientificData.parse(snapshot, delimiter);
                 SwingUtilities.invokeLater(() -> {
                     if (disposed || project.isDisposed() || current != generation) return;
+                    loading = false;
                     data = parsed;
                     installData();
                 });
@@ -154,6 +157,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
     }
 
     private void fail(String error) {
+        loading = false;
         data = new IrkutScientificData.Data(List.of(), 0, false);
         installData();
         status.setText(msg("workspace.error") + ": " + error);
@@ -189,6 +193,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
             }
         } finally { updating = false; }
         extraColumns = extraColumns.stream().filter(c -> c < data.columns()).toList();
+        if (loading) { status.setText(msg("workspace.working")); return; }
         status.setText(msg("science.rows") + ": " + Math.max(0, data.rows().size() - rowStart())
                 + " · " + msg("science.columns") + ": " + data.columns()
                 + (data.truncated() ? " · " + msg("science.truncated") : ""));
@@ -229,7 +234,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
     }
 
     private void updatePlot() {
-        if (updating || disposed) return;
+        if (updating || disposed || loading) return;
         int current = ++plotGeneration;
         export.setEnabled(false);
         if (plotTask != null) plotTask.cancel(true);
