@@ -1,6 +1,12 @@
 package иркут.наука;
 
 public class Структуры {
+    private static int calls;
+    public static int счётчик() { return ++calls; }
+    public static int ошибка(int value) {
+        if (value < 0) throw new IllegalArgumentException("negative");
+        return value;
+    }
     public static double[] масштаб(double[] a, double factor) {
         return java.util.Arrays.stream(a).map(x -> x * factor).toArray();
     }

@@ -105,7 +105,64 @@ public final class IrkutScientificWire {
         return new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8);
     }
 
+    private static void session(long parentPid) throws Exception {
+        Path request = Path.of("request.bin"), result = Path.of("result.bin");
+        Path pending = Path.of("result.tmp");
+        var parent = ProcessHandle.of(parentPid).orElseThrow();
+        Files.createFile(Path.of("ready"));
+        long idle = System.nanoTime();
+        while (parent.isAlive()) {
+            if (!Files.isRegularFile(request)) {
+                if (System.nanoTime() - idle > java.util.concurrent.TimeUnit.MINUTES.toNanos(2)) return;
+                Thread.sleep(10);
+                continue;
+            }
+            if (Files.size(request) > MAX_FILE) throw new IOException("Scientific request too large");
+            Object[] values;
+            String ownerName, methodName;
+            MethodType signature;
+            try (var in = new DataInputStream(Files.newInputStream(request))) {
+                readMagic(in);
+                ownerName = (String) readValue(in, String.class);
+                methodName = (String) readValue(in, String.class);
+                signature = signature((String) readValue(in, String.class));
+                if (!ownerName.startsWith("иркут.") || ownerName.startsWith("иркут.наука.внутреннее."))
+                    throw new IOException("Unsupported SDK owner");
+                values = new Object[signature.parameterCount()];
+                for (int i = 0; i < values.length; i++) values[i] = readValue(in, signature.parameterType(i));
+                requireEnd(in);
+            }
+            Files.delete(request);
+            Class<?> owner = Class.forName(ownerName, false, ClassLoader.getSystemClassLoader());
+            var method = owner.getDeclaredMethod(methodName, signature.parameterArray());
+            if (!Modifier.isPublic(owner.getModifiers()) || !Modifier.isPublic(method.getModifiers())
+                    || !Modifier.isStatic(method.getModifiers()) || method.getReturnType() != signature.returnType())
+                throw new IOException("Unsupported SDK method");
+            try (var out = new DataOutputStream(Files.newOutputStream(pending))) {
+                out.writeInt(MAGIC);
+                Object value = null;
+                String error = null;
+                try {
+                    value = method.invoke(null, values);
+                } catch (java.lang.reflect.InvocationTargetException ex) {
+                    var cause = ex.getCause();
+                    error = cause == null ? ex.toString() : cause.toString();
+                    if (error.length() > 1024) error = error.substring(0, 1024);
+                }
+                out.writeBoolean(error == null);
+                if (error == null) writeValue(out, signature.returnType(), value);
+                else writeValue(out, String.class, error);
+            }
+            Files.move(pending, result, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            idle = System.nanoTime();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        if (args.length == 2 && args[0].equals("--session")) {
+            session(Long.parseLong(args[1]));
+            return;
+        }
         if (args.length != 5) throw new IllegalArgumentException("Invalid worker arguments");
         var signature = signature(identifier(args[2]));
         Class<?> owner = Class.forName(identifier(args[0]), false, ClassLoader.getSystemClassLoader());

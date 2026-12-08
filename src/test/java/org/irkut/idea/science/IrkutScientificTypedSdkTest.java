@@ -72,7 +72,7 @@ public class IrkutScientificTypedSdkTest {
             }
             var catalog = IrkutSdkCatalog.read(List.of(jar));
             var methods = IrkutScientificTypedSdk.functions(catalog);
-            assertEquals(7, methods.size());
+            assertEquals(9, methods.size());
             String jdk = System.getProperty("irkut.science.test.java.home", System.getProperty("java.home"));
             var scale = find(methods, "масштаб");
             assertArrayEquals(new double[]{2, 4, 6}, (double[]) IrkutScientificTypedSdk.invoke(scale, catalog, jdk,
@@ -88,6 +88,30 @@ public class IrkutScientificTypedSdkTest {
             assertEquals(42, IrkutScientificTypedSdk.invoke(find(methods, "число"), catalog, jdk, 42));
             assertEquals(Long.MAX_VALUE, IrkutScientificTypedSdk.invoke(find(methods, "длинное"), catalog, jdk, Long.MAX_VALUE));
             assertThrows(IllegalArgumentException.class, () -> IrkutScientificTypedSdk.invoke(scale, catalog, jdk, new double[]{1}));
+
+            var counter = find(methods, "счётчик");
+            var failure = find(methods, "ошибка");
+            var session = IrkutScientificTypedSdk.openSession(counter, catalog, jdk);
+            long pid;
+            try (session) {
+                pid = session.pid();
+                assertEquals(1, session.invoke(counter));
+                assertEquals(2, session.invoke(counter));
+                assertArrayEquals(new double[]{3, 6}, (double[]) session.invoke(scale, new double[]{1, 2}, 3.0), 0);
+                assertThrows(IllegalArgumentException.class, () -> session.invoke(failure, -1));
+                assertEquals(42, session.invoke(failure, 42));
+                assertEquals(3, session.invoke(counter));
+                assertEquals(pid, session.pid());
+            }
+            assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false));
+            assertThrows(IOException.class, () -> session.invoke(counter));
+            session.close();
+
+            try (var next = IrkutScientificTypedSdk.openSession(counter, catalog, jdk)) {
+                assertEquals(1, next.invoke(counter));
+                assertThrows(IOException.class, () -> next.invoke(scale, "wrong", 1.0));
+                assertThrows(IOException.class, () -> next.invoke(counter));
+            }
         } finally {
             try (var files = Files.walk(temp)) {
                 for (Path path : files.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
