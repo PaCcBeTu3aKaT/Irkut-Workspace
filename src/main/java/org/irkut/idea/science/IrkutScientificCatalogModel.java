@@ -37,10 +37,10 @@ final class IrkutScientificCatalogModel {
             for (var member : type.members()) {
                 if (!member.kind().equals("method") || member.name().startsWith("<")) continue;
                 var function = new IrkutScientificTypedSdk.Function(type.qualifiedName(), member.name(),
-                        member.descriptor(), type.artifact());
-                Support support = member.isStatic() ? Support.READY : Support.INSTANCE;
+                        member.descriptor(), type.artifact(), !member.isStatic());
+                Support support = member.isStatic() || IrkutScientificWire.adapted(type.qualifiedName()) ? Support.READY : Support.INSTANCE;
                 if (support == Support.READY) {
-                    try { IrkutScientificWire.signature(member.descriptor()); }
+                    try { IrkutScientificWire.inputSignature(type.qualifiedName(), member.descriptor(), !member.isStatic()); }
                     catch (IllegalArgumentException ex) { support = Support.SIGNATURE; }
                 }
                 if (support == Support.READY) supported.add(function);

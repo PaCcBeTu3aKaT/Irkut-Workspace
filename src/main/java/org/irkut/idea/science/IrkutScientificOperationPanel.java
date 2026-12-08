@@ -24,6 +24,7 @@ final class IrkutScientificOperationPanel extends JPanel {
     private final IrkutScientificTypedSdk.Function function;
     private final IrkutSdkCatalog.Catalog catalog;
     private final java.lang.invoke.MethodType signature;
+    private final List<String> parameterNames;
     private final List<JTextArea> fields = new ArrayList<>();
     private final JTextArea result = new JTextArea(8, 48);
     private final JLabel status = new JLabel(" ");
@@ -37,7 +38,11 @@ final class IrkutScientificOperationPanel extends JPanel {
                                           IrkutSdkCatalog.Catalog catalog) {
         super(new BorderLayout(6, 6));
         this.project = project; this.function = function; this.catalog = catalog;
-        signature = IrkutScientificWire.signature(function.descriptor());
+        signature = IrkutScientificWire.inputSignature(function.owner(), function.descriptor(), function.instance());
+        var names = new ArrayList<String>();
+        if (function.instance()) names.add(function.owner());
+        names.addAll(IrkutScientificWire.parameterNames(function.descriptor()));
+        parameterNames = List.copyOf(names);
         var arguments = new JPanel();
         arguments.setLayout(new BoxLayout(arguments, BoxLayout.Y_AXIS));
         for (int i = 0; i < signature.parameterCount(); i++) {
@@ -45,7 +50,11 @@ final class IrkutScientificOperationPanel extends JPanel {
             var field = new JTextArea(type.isArray() ? 3 : 1, 44);
             fields.add(field);
             var row = new JPanel(new BorderLayout(3, 3));
-            row.add(new JLabel("arg" + (i + 1) + " · " + type.getTypeName()), BorderLayout.NORTH);
+            String name = parameterNames.get(i);
+            String label = function.instance() && i == 0 ? msg("science.adapter.receiver") : "arg" + (i + (function.instance() ? 0 : 1));
+            row.add(new JLabel(label + " · " + name), BorderLayout.NORTH);
+            if (name.equals("иркут.математика.Тензор")) field.setToolTipText(msg("science.adapter.tensor"));
+            if (name.equals("иркут.математика.Комплексное")) field.setToolTipText(msg("science.adapter.complex"));
             row.add(new JBScrollPane(field), BorderLayout.CENTER);
             arguments.add(row);
             field.getDocument().addDocumentListener(new DocumentListener() {
@@ -57,11 +66,11 @@ final class IrkutScientificOperationPanel extends JPanel {
         var input = new JBScrollPane(arguments);
         input.setPreferredSize(JBUI.size(620, Math.min(290, Math.max(70, 65 * fields.size()))));
         var top = new JPanel(new BorderLayout(4, 4));
-        var title = new JTextArea(function.owner() + "." + function.name() + " " + signature);
+        var title = new JTextArea(function.owner() + "." + function.name() + " " + function.descriptor());
         title.setEditable(false); title.setLineWrap(true); title.setWrapStyleWord(true);
         top.add(title, BorderLayout.NORTH);
-        var hint = new JTextArea(msg("science.operation.hint"));
-        hint.setEditable(false); hint.setLineWrap(true); hint.setWrapStyleWord(true); hint.setRows(3);
+        var hint = new JTextArea(msg("science.operation.hint") + "\n" + msg("science.adapter.tensor") + "\n" + msg("science.adapter.complex"));
+        hint.setEditable(false); hint.setLineWrap(true); hint.setWrapStyleWord(true); hint.setRows(5);
         top.add(hint, BorderLayout.CENTER);
         add(top, BorderLayout.NORTH);
         result.setEditable(false);
@@ -116,7 +125,7 @@ final class IrkutScientificOperationPanel extends JPanel {
         }
         Object[] args = new Object[fields.size()];
         for (int i = 0; i < args.length; i++) {
-            try { args[i] = IrkutScientificValues.parse(signature.parameterType(i), fields.get(i).getText()); }
+            try { args[i] = IrkutScientificValues.parse(parameterNames.get(i), signature.parameterType(i), fields.get(i).getText()); }
             catch (IllegalArgumentException ex) {
                 status.setText(msg("science.sdk.invalid") + " · arg" + (i + 1) + ": " + ex.getMessage());
                 fields.get(i).requestFocusInWindow();

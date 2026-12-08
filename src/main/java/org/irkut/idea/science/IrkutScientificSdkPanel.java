@@ -60,8 +60,8 @@ final class IrkutScientificSdkPanel extends JPanel {
                 aliases = IrkutScientificAliases.read(IrkutSdkRootLocator.find(base, configured));
             } catch (java.io.IOException | RuntimeException ex) { malformed = true; }
             var entries = IrkutScientificAliases.group(IrkutScientificTypedSdk.functions(catalog), aliases)
-                    .stream().filter(e -> e.function().descriptor().equals("(D)D")
-                            || e.function().descriptor().equals("(DD)D")).toList();
+                    .stream().filter(e -> !e.function().instance() && (e.function().descriptor().equals("(D)D")
+                            || e.function().descriptor().equals("(DD)D"))).toList();
             boolean warning = malformed;
             SwingUtilities.invokeLater(() -> {
                 if (closed || project.isDisposed()) return;

@@ -16,15 +16,98 @@ public final class IrkutScientificWire {
     static final int MAX_ELEMENTS = 65_536;
     static final int MAX_ROWS = 1024;
     static final int MAX_STRING_BYTES = 262_144;
-    private static final String TYPE = "(?:\\[\\[D|\\[D|\\[I|D|I|J|Z|Ljava/lang/String;)";
+    private static final String PREFIX = "иркут.математика.";
+    private static final String OBJECT = "Lиркут/математика/(?:Вектор|Матрица|Комплексное|Тензор);";
+    private static final String TYPE = "(?:\\[\\[D|\\[D|\\[I|D|I|J|Z|Ljava/lang/String;|" + OBJECT + ")";
 
     private IrkutScientificWire() {}
 
     static MethodType signature(String descriptor) {
-        if (descriptor == null || descriptor.length() > 200 ||
+        if (descriptor == null || descriptor.length() > 512 ||
                 !descriptor.matches("\\(" + TYPE + "{0,8}\\)" + TYPE))
             throw new IllegalArgumentException("Unsupported SDK descriptor");
-        return MethodType.fromMethodDescriptorString(descriptor, IrkutScientificWire.class.getClassLoader());
+        String mapped = descriptor.replace("Lиркут/математика/Вектор;", "[D")
+                .replace("Lиркут/математика/Комплексное;", "[D")
+                .replace("Lиркут/математика/Матрица;", "[[D")
+                .replace("Lиркут/математика/Тензор;", "[[D");
+        return MethodType.fromMethodDescriptorString(mapped, IrkutScientificWire.class.getClassLoader());
+    }
+
+    static boolean adapted(String owner) {
+        return owner.equals(PREFIX + "Вектор") || owner.equals(PREFIX + "Матрица") ||
+                owner.equals(PREFIX + "Комплексное") || owner.equals(PREFIX + "Тензор");
+    }
+
+    static MethodType inputSignature(String owner, String descriptor, boolean instance) {
+        var sig = signature(descriptor);
+        if (!instance) return sig;
+        if (!adapted(owner)) throw new IllegalArgumentException("Unsupported receiver");
+        Class<?> receiver = owner.endsWith(".Вектор") || owner.endsWith(".Комплексное")
+                ? double[].class : double[][].class;
+        return sig.insertParameterTypes(0, receiver);
+    }
+
+    static java.util.List<String> parameterNames(String descriptor) {
+        var sig = signature(descriptor);
+        var names = new java.util.ArrayList<String>();
+        int i = 1;
+        while (descriptor.charAt(i) != ')') {
+            int start = i;
+            while (descriptor.charAt(i) == '[') i++;
+            if (descriptor.charAt(i++) == 'L') i = descriptor.indexOf(';', i) + 1;
+            String token = descriptor.substring(start, i);
+            names.add(token.startsWith("Lиркут/") ? token.substring(1, token.length()-1).replace('/', '.')
+                    : sig.parameterType(names.size()).getTypeName());
+        }
+        return java.util.List.copyOf(names);
+    }
+
+    static String returnName(String descriptor) {
+        var sig = signature(descriptor);
+        String token = descriptor.substring(descriptor.indexOf(')') + 1);
+        return token.startsWith("Lиркут/") ? token.substring(1, token.length()-1).replace('/', '.')
+                : sig.returnType().getTypeName();
+    }
+
+    private static Object toSdk(Class<?> actual, Object value) throws Exception {
+        if (!adapted(actual.getName())) return value;
+        if (actual.getName().endsWith(".Вектор"))
+            return actual.getConstructor(double[].class).newInstance(value);
+        if (actual.getName().endsWith(".Матрица"))
+            return actual.getMethod("из_строк", double[][].class).invoke(null, value);
+        if (actual.getName().endsWith(".Комплексное")) {
+            double[] pair = (double[]) value;
+            if (pair.length != 2) throw new IllegalArgumentException("Complex value requires real and imaginary parts");
+            return actual.getConstructor(double.class, double.class).newInstance(pair[0], pair[1]);
+        }
+        double[][] tensor = (double[][]) value;
+        if (tensor.length != 2 || tensor[0].length == 0 || tensor[0].length > 32)
+            throw new IllegalArgumentException("Tensor requires shape and flat data");
+        int[] shape = new int[tensor[0].length];
+        long count = 1;
+        for (int i = 0; i < shape.length; i++) {
+            double d = tensor[0][i];
+            if (!Double.isFinite(d) || d < 1 || d > MAX_ELEMENTS || d != Math.rint(d))
+                throw new IllegalArgumentException("Invalid tensor dimension");
+            shape[i] = (int) d;
+            count *= shape[i];
+            if (count > MAX_ELEMENTS) throw new IllegalArgumentException("Tensor too large");
+        }
+        if (count != tensor[1].length) throw new IllegalArgumentException("Tensor shape and data mismatch");
+        return actual.getConstructor(int[].class, double[].class).newInstance(shape, tensor[1]);
+    }
+
+    private static Object fromSdk(Class<?> actual, Object value) throws Exception {
+        if (!adapted(actual.getName())) return value;
+        if (value == null) throw new IOException("Null SDK result");
+        if (actual.getName().endsWith(".Вектор")) return actual.getMethod("данные").invoke(value);
+        if (actual.getName().endsWith(".Матрица")) return actual.getMethod("строки_данных").invoke(value);
+        if (actual.getName().endsWith(".Комплексное"))
+            return new double[]{(double) actual.getMethod("действительная").invoke(value),
+                    (double) actual.getMethod("мнимая").invoke(value)};
+        int[] shape = (int[]) actual.getMethod("форма").invoke(value);
+        double[] dimensions = java.util.Arrays.stream(shape).asDoubleStream().toArray();
+        return new double[][]{dimensions, (double[]) actual.getMethod("данные").invoke(value)};
     }
 
     static void writeValue(DataOutputStream out, Class<?> type, Object value) throws IOException {
@@ -119,13 +202,16 @@ public final class IrkutScientificWire {
             }
             if (Files.size(request) > MAX_FILE) throw new IOException("Scientific request too large");
             Object[] values;
-            String ownerName, methodName;
+            String ownerName, methodName, descriptor;
+            boolean instance;
             MethodType signature;
             try (var in = new DataInputStream(Files.newInputStream(request))) {
                 readMagic(in);
                 ownerName = (String) readValue(in, String.class);
                 methodName = (String) readValue(in, String.class);
-                signature = signature((String) readValue(in, String.class));
+                descriptor = (String) readValue(in, String.class);
+                instance = in.readBoolean();
+                signature = inputSignature(ownerName, descriptor, instance);
                 if (!ownerName.startsWith("иркут.") || ownerName.startsWith("иркут.наука.внутреннее."))
                     throw new IOException("Unsupported SDK owner");
                 values = new Object[signature.parameterCount()];
@@ -134,18 +220,23 @@ public final class IrkutScientificWire {
             }
             Files.delete(request);
             Class<?> owner = Class.forName(ownerName, false, ClassLoader.getSystemClassLoader());
-            var method = owner.getDeclaredMethod(methodName, signature.parameterArray());
+            var actual = MethodType.fromMethodDescriptorString(descriptor, owner.getClassLoader());
+            var method = owner.getDeclaredMethod(methodName, actual.parameterArray());
             if (!Modifier.isPublic(owner.getModifiers()) || !Modifier.isPublic(method.getModifiers())
-                    || !Modifier.isStatic(method.getModifiers()) || method.getReturnType() != signature.returnType())
+                    || Modifier.isStatic(method.getModifiers()) == instance || method.getReturnType() != actual.returnType())
                 throw new IOException("Unsupported SDK method");
             try (var out = new DataOutputStream(Files.newOutputStream(pending))) {
                 out.writeInt(MAGIC);
                 Object value = null;
                 String error = null;
                 try {
-                    value = method.invoke(null, values);
-                } catch (java.lang.reflect.InvocationTargetException ex) {
-                    var cause = ex.getCause();
+                    int offset = instance ? 1 : 0;
+                    Object receiver = instance ? toSdk(owner, values[0]) : null;
+                    Object[] parameters = new Object[actual.parameterCount()];
+                    for (int i = 0; i < parameters.length; i++) parameters[i] = toSdk(actual.parameterType(i), values[i + offset]);
+                    value = fromSdk(actual.returnType(), method.invoke(receiver, parameters));
+                } catch (Exception ex) {
+                    var cause = ex instanceof java.lang.reflect.InvocationTargetException invocation ? invocation.getCause() : ex;
                     error = cause == null ? ex.toString() : cause.toString();
                     if (error.length() > 1024) error = error.substring(0, 1024);
                 }
@@ -164,7 +255,9 @@ public final class IrkutScientificWire {
             return;
         }
         if (args.length != 5) throw new IllegalArgumentException("Invalid worker arguments");
-        var signature = signature(identifier(args[2]));
+        var descriptor = identifier(args[2]);
+        var signature = signature(descriptor);
+        if (!descriptor.equals(signature.toMethodDescriptorString())) throw new IllegalArgumentException("Use session for adapters");
         Class<?> owner = Class.forName(identifier(args[0]), false, ClassLoader.getSystemClassLoader());
         var method = owner.getDeclaredMethod(identifier(args[1]), signature.parameterArray());
         if (!Modifier.isPublic(owner.getModifiers()) || !Modifier.isPublic(method.getModifiers())

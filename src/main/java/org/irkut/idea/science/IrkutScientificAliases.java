@@ -21,7 +21,7 @@ final class IrkutScientificAliases {
         Entry { names = List.copyOf(names); }
         @Override public String toString() {
             return function.owner() + "." + function.name() + " (" + String.join(", ", names) + ") "
-                    + IrkutScientificWire.signature(function.descriptor()).toString();
+                    + function.descriptor();
         }
     }
 
@@ -64,8 +64,7 @@ final class IrkutScientificAliases {
         for (var f : functions) {
             String simple = f.owner().substring(f.owner().lastIndexOf('.') + 1);
             owners.computeIfAbsent(simple, k -> new LinkedHashSet<>()).add(f.owner());
-            String params = String.join(", ", java.util.Arrays.stream(IrkutScientificWire.signature(f.descriptor()).parameterArray())
-                    .map(Class::getTypeName).toList());
+            String params = String.join(", ", IrkutScientificWire.parameterNames(f.descriptor()));
             index.computeIfAbsent(new Key(f.owner(), f.name(), params), k -> new ArrayList<>()).add(f);
             parent.put(f, f);
         }
@@ -78,7 +77,8 @@ final class IrkutScientificAliases {
             if (a.size() != 1 || b.size() != 1) continue;
             var first = a.get(0);
             var second = b.get(0);
-            if (!first.descriptor().equals(second.descriptor()) || !first.artifact().equals(second.artifact())) continue;
+            if (!first.descriptor().equals(second.descriptor()) || !first.artifact().equals(second.artifact())
+                    || first.instance() != second.instance()) continue;
             parent.put(root(parent, second), root(parent, first));
         }
         var groups = new LinkedHashMap<IrkutScientificTypedSdk.Function, List<IrkutScientificTypedSdk.Function>>();

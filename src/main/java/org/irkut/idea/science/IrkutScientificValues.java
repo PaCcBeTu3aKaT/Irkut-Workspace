@@ -8,6 +8,34 @@ final class IrkutScientificValues {
 
     private IrkutScientificValues() {}
 
+    static Object parse(String name, Class<?> type, String input) {
+        if (input.length() > MAX_TEXT) throw new IllegalArgumentException("Input too large");
+        if (name.equals("иркут.математика.Тензор")) {
+            String[] lines = input.strip().split("\\R", -1);
+            if (lines.length != 2) throw new IllegalArgumentException("Tensor: shape on first line, data on second");
+            double[] shape = doubles(lines[0].strip(), 32);
+            double[] data = doubles(lines[1].strip(), IrkutScientificWire.MAX_ELEMENTS - shape.length);
+            long count = 1;
+            if (shape.length == 0) throw new IllegalArgumentException("Empty tensor shape");
+            for (double d : shape) {
+                if (!Double.isFinite(d) || d < 1 || d > IrkutScientificWire.MAX_ELEMENTS || d != Math.rint(d))
+                    throw new IllegalArgumentException("Invalid tensor dimension");
+                count *= (int)d;
+                if (count > IrkutScientificWire.MAX_ELEMENTS) throw new IllegalArgumentException("Tensor too large");
+            }
+            if (count != data.length) throw new IllegalArgumentException("Tensor shape and data mismatch");
+            return new double[][]{shape, data};
+        }
+        Object value = parse(type, input);
+        if (name.equals("иркут.математика.Комплексное") && ((double[])value).length != 2)
+            throw new IllegalArgumentException("Complex: real and imaginary parts");
+        if (name.equals("иркут.математика.Вектор") && ((double[])value).length == 0)
+            throw new IllegalArgumentException("Empty vector");
+        if (name.equals("иркут.математика.Матрица") && ((double[][])value).length == 0)
+            throw new IllegalArgumentException("Empty matrix");
+        return value;
+    }
+
     static Object parse(Class<?> type, String input) {
         if (input.length() > MAX_TEXT) throw new IllegalArgumentException("Input too large");
         String text = input.strip();

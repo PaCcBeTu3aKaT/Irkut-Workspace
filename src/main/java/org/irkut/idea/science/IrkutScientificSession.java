@@ -90,7 +90,7 @@ final class IrkutScientificSession implements AutoCloseable {
             throws IOException, InterruptedException {
         if (closed) throw new IOException("Scientific session closed");
         if (!allowed.contains(function)) throw new IllegalArgumentException("Function not in this session's SDK artifact");
-        var signature = IrkutScientificWire.signature(function.descriptor());
+        var signature = IrkutScientificWire.inputSignature(function.owner(), function.descriptor(), function.instance());
         if (args.length != signature.parameterCount()) throw new IllegalArgumentException("Invalid argument count");
         try {
             try (var out = new DataOutputStream(Files.newOutputStream(pending))) {
@@ -98,6 +98,7 @@ final class IrkutScientificSession implements AutoCloseable {
                 IrkutScientificWire.writeValue(out, String.class, function.owner());
                 IrkutScientificWire.writeValue(out, String.class, function.name());
                 IrkutScientificWire.writeValue(out, String.class, function.descriptor());
+                out.writeBoolean(function.instance());
                 for (int i = 0; i < args.length; i++)
                     IrkutScientificWire.writeValue(out, signature.parameterType(i), args[i]);
             }
