@@ -33,6 +33,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
     private final JLabel status = new JLabel();
     private final JList<String> stats = new JList<>();
     private final JButton additional = new JButton();
+    private final JButton functions = new JButton();
     private List<Integer> extraColumns = List.of();
     private Future<?> plotTask;
     private int plotGeneration;
@@ -61,7 +62,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
         var controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
         for (var component : List.of(separatorLabel, separator, header, decimalComma, refresh)) controls.add(component);
         var axes = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
-        for (var component : List.of(xLabel, x, yLabel, y, additional, scatter)) axes.add(component);
+        for (var component : List.of(xLabel, x, yLabel, y, additional, scatter, functions)) axes.add(component);
         var top = new JPanel(new BorderLayout());
         top.add(controls, BorderLayout.NORTH);
         top.add(axes, BorderLayout.SOUTH);
@@ -91,6 +92,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
         x.addActionListener(event -> updatePlot());
         y.addActionListener(event -> updatePlot());
         additional.addActionListener(event -> selectAdditional());
+        functions.addActionListener(event -> IrkutScientificFunctionPanel.open(panel));
         ApplicationManager.getApplication().getMessageBus().connect(this).subscribe(IrkutBundle.LANGUAGE_CHANGED, () ->
                 SwingUtilities.invokeLater(() -> { if (!disposed) { relabel(); installData(); } }));
         relabel();
@@ -104,6 +106,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
         scatter.setText(msg("science.scatter"));
         refresh.setText(msg("workspace.refresh"));
         additional.setText(msg("science.extra.series"));
+        functions.setText(msg("science.function.title"));
     }
 
     private void reload() {
