@@ -29,6 +29,7 @@ import com.intellij.util.ui.JBUI;
 import org.irkut.idea.lang.IrkutFileType;
 import org.irkut.idea.library.IrkutLibraryContext;
 import org.irkut.idea.sdk.IrkutSdkCatalog;
+import org.irkut.idea.science.IrkutScientificWorkspacePanel;
 import org.irkut.idea.sdk.IrkutSdkLibraryService;
 import org.irkut.idea.ui.IrkutBundle;
 
@@ -51,6 +52,7 @@ import java.util.TreeMap;
 
 final class IrkutWorkspacePanel extends JPanel implements Disposable {
     private final Project project;
+    private final IrkutScientificWorkspacePanel science;
     private final JTabbedPane tabs = new JTabbedPane();
     private final JBTextField search = new JBTextField();
     private final JTree libraryTree = new JTree(new DefaultMutableTreeNode());
@@ -92,6 +94,7 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     IrkutWorkspacePanel(Project project) {
         super(new BorderLayout());
         this.project = project;
+        science = new IrkutScientificWorkspacePanel(project);
         previews = new IrkutResourcePreviewCache(project.getBasePath() == null ? null : Path.of(project.getBasePath()), path -> {
             resources.repaint();
             var selected = selectedResource();
@@ -104,14 +107,17 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         tabs.addTab("", resourcePage());
         tabs.addTab("", dependencyPage());
         tabs.addTab("", helpPage());
+        tabs.addTab("", science);
         add(tabs, BorderLayout.CENTER);
         tabs.addChangeListener(event -> {
+            if (tabs.getSelectedIndex() == 4) science.activate();
             if (tabs.getSelectedIndex() == 1) refreshResourceTree();
             if (tabs.getSelectedIndex() == 2) refreshDependencyList();
         });
         project.getMessageBus().connect(this).subscribe(IrkutSdkLibraryService.CATALOG_CHANGED, next -> {
             if (disposed) return;
             catalog = next;
+            science.catalogChanged(next);
             refreshLibraryTree();
             if (tabs.getSelectedIndex() == 2) refreshDependencyList();
         });
@@ -286,6 +292,8 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         tabs.setTitleAt(1, msg("workspace.resources"));
         tabs.setTitleAt(2, msg("workspace.dependencies"));
         tabs.setTitleAt(3, msg("workspace.help"));
+        tabs.setTitleAt(4, msg("science.workspace.title"));
+        science.relabel();
         search.getEmptyText().setText(msg("workspace.search"));
         resourceSearch.getEmptyText().setText(msg("workspace.resource.search"));
         resourceFilter.repaint();
@@ -697,6 +705,7 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     private static String msg(String key) { return IrkutBundle.message(key); }
     @Override public void dispose() {
         disposed = true;
+        science.dispose();
         resourceSearchDelay.stop();
         if (resourceScan != null) resourceScan.cancel(true);
         previews.dispose();
