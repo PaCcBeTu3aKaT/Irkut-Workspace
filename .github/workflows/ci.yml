@@ -15,6 +15,7 @@ jobs:
       - run: chmod +x gradlew
       - run: ./gradlew --no-daemon clean test buildPlugin
       - run: python3 scripts/verify-plugin-zip.py
+      - run: python3 scripts/test-update-feed.py
       - uses: actions/upload-artifact@v7
         with:
           path: build/distributions/*.zip
@@ -26,3 +27,51 @@ jobs:
           name: test-reports
           path: build/reports/tests/test/
           if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: release-package
+          path: build/distributions/*.zip
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: irkut-workspace-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-package
+          path: release
+      - name: Publish tested plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo "Superseded commit; no publication"
+            exit 0
+          fi
+          version="$(sed -n 's/^pluginVersion=//p' gradle.properties)"
+          tag="v$version"
+          zip="release/irkut-workspace-$version.zip"
+          python3 scripts/generate-update-feed.py "$zip" "$version" "$GITHUB_REPOSITORY" release/updatePlugins.xml
+          if gh release view "$tag" --json isDraft --jq .isDraft > release/state.txt 2>/dev/null; then
+            if [ "$(cat release/state.txt)" = false ]; then
+              echo "Version already published; bump pluginVersion for a new update"
+              exit 0
+            fi
+            echo "Draft already exists; inspect it before publishing"
+            exit 1
+          fi
+          latest="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')"
+          python3 -c 'import sys,re; v=tuple(map(int,sys.argv[1].split("."))); old=[tuple(map(int,x[1:].split("."))) for x in sys.argv[2].splitlines() if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+",x)]; sys.exit("Version must increase") if old and v<=max(old) else None' "$version" "$latest"
+          gh release create "$tag" "$zip" release/updatePlugins.xml --target "$GITHUB_SHA" --draft --title "Irkut Workspace $version" --generate-notes
+          gh release edit "$tag" --draft=false --latest

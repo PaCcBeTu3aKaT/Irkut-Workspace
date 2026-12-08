@@ -26,6 +26,22 @@ final class IrkutSettingsForm extends JPanel {
         addRow(field, 8);
     }
 
+    void field(String text, JComponent field, JComponent status) {
+        var label = new JLabel(text);
+        label.setLabelFor(field);
+        addRow(label, 0);
+        addRow(field, 2);
+        addRow(status, 8);
+    }
+
+    void section(String text) {
+        var label = new JLabel(text);
+        label.setFont(label.getFont().deriveFont(java.awt.Font.BOLD));
+        addRow(label, 6);
+    }
+
+    void component(JComponent component) { addRow(component, 8); }
+
     void help(String text, int rows) {
         var area = new JTextArea(text, rows, 22);
         area.setEditable(false);
