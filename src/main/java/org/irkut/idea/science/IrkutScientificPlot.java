@@ -9,6 +9,13 @@ import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Cursor;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
+import javax.swing.SwingUtilities;
 import java.util.List;
 import java.util.Locale;
 
@@ -18,8 +25,80 @@ final class IrkutScientificPlot extends JPanel {
     private boolean scatter;
     private static final Color SERIES = new JBColor(new Color(38, 104, 170), new Color(126, 181, 244));
 
+    private IrkutScientificViewport.Axis viewX = IrkutScientificViewport.Axis.full();
+    private IrkutScientificViewport.Axis viewY = IrkutScientificViewport.Axis.full();
+    private double minX = Double.POSITIVE_INFINITY, maxX, minY, maxY;
+    private Point drag;
+
+    IrkutScientificPlot() {
+        var mouse = new MouseAdapter() {
+            @Override public void mouseWheelMoved(MouseWheelEvent e) {
+                Rectangle area = plotArea();
+                if (!area.contains(e.getPoint()) || !hasData()) return;
+                double factor = Math.pow(1.25, e.getPreciseWheelRotation());
+                if (minX != maxX) viewX = viewX.zoom(factor, (e.getX() - area.x) / (double) area.width);
+                if (minY != maxY) viewY = viewY.zoom(factor, (area.y + area.height - e.getY()) / (double) area.height);
+                e.consume();
+                repaint();
+            }
+
+            @Override public void mousePressed(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e) && plotArea().contains(e.getPoint()) && hasData()) {
+                    drag = e.getPoint();
+                    setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+                }
+            }
+
+            @Override public void mouseDragged(MouseEvent e) {
+                if (drag == null) return;
+                Rectangle area = plotArea();
+                if (area.width <= 0 || area.height <= 0) return;
+                if (minX != maxX) viewX = viewX.pan((drag.x - e.getX()) / (double) area.width);
+                if (minY != maxY) viewY = viewY.pan((e.getY() - drag.y) / (double) area.height);
+                drag = e.getPoint();
+                repaint();
+            }
+
+            @Override public void mouseReleased(MouseEvent e) {
+                drag = null;
+                setCursor(Cursor.getDefaultCursor());
+            }
+
+            @Override public void mouseClicked(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 2 && plotArea().contains(e.getPoint())) {
+                    resetView();
+                    repaint();
+                }
+            }
+        };
+        addMouseListener(mouse);
+        addMouseMotionListener(mouse);
+        addMouseWheelListener(mouse);
+    }
+
+    private Rectangle plotArea() {
+        int left = JBUI.scale(92), top = JBUI.scale(22);
+        return new Rectangle(left, top, getWidth() - left - JBUI.scale(22), getHeight() - top - JBUI.scale(55));
+    }
+
+    private boolean hasData() { return Double.isFinite(minX); }
+
+    private void resetView() {
+        viewX = IrkutScientificViewport.Axis.full();
+        viewY = IrkutScientificViewport.Axis.full();
+    }
+
     void update(List<IrkutScientificData.Point> points, String xLabel, String yLabel, boolean scatter) {
+        boolean changed = !this.points.equals(points) || !this.xLabel.equals(xLabel) || !this.yLabel.equals(yLabel);
         this.points = points;
+        minX = minY = Double.POSITIVE_INFINITY;
+        maxX = maxY = Double.NEGATIVE_INFINITY;
+        for (var point : points) {
+            if (!valid(point)) continue;
+            minX = Math.min(minX, point.x()); maxX = Math.max(maxX, point.x());
+            minY = Math.min(minY, point.y()); maxY = Math.max(maxY, point.y());
+        }
+        if (changed) resetView();
         this.xLabel = xLabel;
         this.yLabel = yLabel;
         this.scatter = scatter;
@@ -31,16 +110,11 @@ final class IrkutScientificPlot extends JPanel {
         var g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            int left = JBUI.scale(92), top = JBUI.scale(22), right = getWidth() - JBUI.scale(22), bottom = getHeight() - JBUI.scale(55);
-            if (right <= left || bottom <= top) return;
-            double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY, minY = Double.POSITIVE_INFINITY, maxY = Double.NEGATIVE_INFINITY;
-            for (var point : points) {
-                if (!valid(point)) continue;
-                minX = Math.min(minX, point.x()); maxX = Math.max(maxX, point.x());
-                minY = Math.min(minY, point.y()); maxY = Math.max(maxY, point.y());
-            }
+            Rectangle area = plotArea();
+            int left = area.x, top = area.y, right = area.x + area.width, bottom = area.y + area.height;
+            if (area.width <= 0 || area.height <= 0) return;
             g.setColor(getForeground());
-            if (!Double.isFinite(minX)) {
+            if (!hasData()) {
                 g.drawString(org.irkut.idea.ui.IrkutBundle.message("science.no.points"), left, top + JBUI.scale(16));
                 return;
             }
@@ -50,7 +124,7 @@ final class IrkutScientificPlot extends JPanel {
                 g.setColor(new JBColor(new Color(224, 225, 228), new Color(66, 68, 72)));
                 g.drawLine(x, top, x, bottom); g.drawLine(left, y, right, y);
                 g.setColor(getForeground());
-                String xt = label(interpolate(minX, maxX, f)), yt = label(interpolate(minY, maxY, f));
+                String xt = label(interpolate(minX, maxX, viewX.valueAt(f))), yt = label(interpolate(minY, maxY, viewY.valueAt(f)));
                 if (minX != maxX || i == 2) g.drawString(xt, x - g.getFontMetrics().stringWidth(xt) / 2, bottom + JBUI.scale(17));
                 if (minY != maxY || i == 2) g.drawString(yt, left - g.getFontMetrics().stringWidth(yt) - JBUI.scale(6), y + JBUI.scale(4));
             }
@@ -64,8 +138,8 @@ final class IrkutScientificPlot extends JPanel {
             int px = 0, py = 0;
             for (var point : points) {
                 if (!valid(point)) { previous = false; continue; }
-                int x = left + (int)Math.round(fraction(point.x(), minX, maxX) * (right - left));
-                int y = bottom - (int)Math.round(fraction(point.y(), minY, maxY) * (bottom - top));
+                int x = left + (int)Math.round(viewX.project(fraction(point.x(), minX, maxX)) * (right - left));
+                int y = bottom - (int)Math.round(viewY.project(fraction(point.y(), minY, maxY)) * (bottom - top));
                 if (!scatter && previous) g.drawLine(px, py, x, y);
                 if (scatter || !previous) g.fillOval(x - JBUI.scale(2), y - JBUI.scale(2), JBUI.scale(4), JBUI.scale(4));
                 px = x; py = y; previous = true;
