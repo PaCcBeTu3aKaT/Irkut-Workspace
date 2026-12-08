@@ -36,7 +36,7 @@ final class IrkutScientificOperationPanel extends JPanel {
     private boolean closed;
 
     private IrkutScientificOperationPanel(Project project, IrkutScientificTypedSdk.Function function,
-                                          IrkutSdkCatalog.Catalog catalog) {
+                                          IrkutSdkCatalog.Catalog catalog, List<String> labels, List<String> initial) {
         super(new BorderLayout(6, 6));
         this.project = project; this.function = function; this.catalog = catalog;
         signature = IrkutScientificWire.inputSignature(function.owner(), function.descriptor(), function.instance());
@@ -50,10 +50,11 @@ final class IrkutScientificOperationPanel extends JPanel {
         for (int i = 0; i < signature.parameterCount(); i++) {
             Class<?> type = signature.parameterType(i);
             var field = new JTextArea(type.isArray() ? 3 : 1, 44);
+            if (i < initial.size()) field.setText(initial.get(i));
             fields.add(field);
             var row = new JPanel(new BorderLayout(3, 3));
             String name = parameterNames.get(i);
-            String label = function.instance() && i == 0 ? msg("science.adapter.receiver") : "arg" + (i + (function.instance() ? 0 : 1));
+            String label = i < labels.size() ? labels.get(i) : function.instance() && i == 0 ? msg("science.adapter.receiver") : "arg" + (i + (function.instance() ? 0 : 1));
             var header = new JPanel(new BorderLayout(3, 0));
             header.add(new JLabel(label + " · " + name), BorderLayout.CENTER);
             if (type.isArray() && !name.equals("иркут.математика.Тензор")) {
@@ -112,7 +113,12 @@ final class IrkutScientificOperationPanel extends JPanel {
 
     static void open(Project project, Component parent, IrkutScientificTypedSdk.Function function,
                      IrkutSdkCatalog.Catalog catalog) {
-        var panel = new IrkutScientificOperationPanel(project, function, catalog);
+        open(project, parent, function, catalog, List.of(), List.of());
+    }
+
+    static void open(Project project, Component parent, IrkutScientificTypedSdk.Function function,
+                     IrkutSdkCatalog.Catalog catalog, List<String> labels, List<String> initial) {
+        var panel = new IrkutScientificOperationPanel(project, function, catalog, labels, initial);
         try {
             JOptionPane.showMessageDialog(parent, panel, msg("science.catalog.open"), JOptionPane.PLAIN_MESSAGE);
         } finally {

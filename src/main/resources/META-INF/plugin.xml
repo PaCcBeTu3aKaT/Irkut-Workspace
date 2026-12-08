@@ -2,7 +2,7 @@
 <idea-plugin>
     <id>org.irkut.idea</id>
     <name>Irkut Workspace</name>
-    <version>1.3.3</version>
+    <version>1.3.4</version>
     <vendor url="https://github.com/PaCcBeTu3aKaT/Irkut-Workspace">Irkut</vendor>
     <description><![CDATA[
         <p>Irkut Workspace — среда разработки для языка программирования «Иркут» в IntelliJ IDEA.</p>
@@ -16,6 +16,7 @@
         <p>Russian and English plugin interface. Requires a separate Irkut SDK and JDK 27 for compiler operations. The plugin itself targets Java 21.</p>
     ]]></description>
     <change-notes><![CDATA[
+        <p>1.3.4 — матричный калькулятор и безопасное планирование вставки импортов.</p>
         <p>1.3.3 — визуализация структуры разреженных матриц и ввод координатных данных.</p>
         <p>1.3.2 — экспорт математических формул в код Иркута.</p>
         <p>1.3.1 — обновления через GitHub и компактные настройки SDK.</p>

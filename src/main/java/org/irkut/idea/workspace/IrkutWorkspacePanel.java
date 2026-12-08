@@ -376,6 +376,24 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     private void importSelectedType() {
         var type = selectedType();
         if (type == null || project.isDisposed()) return;
+        importType.setEnabled(false);
+        ApplicationManager.getApplication().invokeLater(() -> {
+            if (disposed || project.isDisposed()) return;
+            try {
+                importTypeIntoEditor(type);
+            } catch (com.intellij.openapi.progress.ProcessCanceledException ex) {
+                throw ex;
+            } catch (RuntimeException ex) {
+                selectionStatus.setText(msg("workspace.import.failed"));
+                selectionStatus.setToolTipText(ex.toString());
+                com.intellij.openapi.diagnostic.Logger.getInstance(IrkutWorkspacePanel.class).warn("Cannot insert Irkut import", ex);
+            } finally {
+                importType.setEnabled(selectedType() != null);
+            }
+        }, com.intellij.openapi.application.ModalityState.defaultModalityState());
+    }
+
+    private void importTypeIntoEditor(IrkutSdkCatalog.Type type) {
         var editors = FileEditorManager.getInstance(project);
         var editor = editors.getSelectedTextEditor();
         var manager = PsiDocumentManager.getInstance(project);
