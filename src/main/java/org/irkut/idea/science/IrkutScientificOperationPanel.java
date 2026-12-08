@@ -26,7 +26,8 @@ final class IrkutScientificOperationPanel extends JPanel {
     private final java.lang.invoke.MethodType signature;
     private final List<String> parameterNames;
     private final List<JTextArea> fields = new ArrayList<>();
-    private final JTextArea result = new JTextArea(8, 48);
+    private final IrkutScientificResultView result;
+    private final List<JButton> gridButtons = new ArrayList<>();
     private final JLabel status = new JLabel(" ");
     private final JButton run = new JButton(msg("science.sdk.run"));
     private final JButton cancel = new JButton(msg("science.operation.cancel"));
@@ -39,6 +40,7 @@ final class IrkutScientificOperationPanel extends JPanel {
         super(new BorderLayout(6, 6));
         this.project = project; this.function = function; this.catalog = catalog;
         signature = IrkutScientificWire.inputSignature(function.owner(), function.descriptor(), function.instance());
+        result = new IrkutScientificResultView(IrkutScientificWire.returnName(function.descriptor()));
         var names = new ArrayList<String>();
         if (function.instance()) names.add(function.owner());
         names.addAll(IrkutScientificWire.parameterNames(function.descriptor()));
@@ -52,7 +54,18 @@ final class IrkutScientificOperationPanel extends JPanel {
             var row = new JPanel(new BorderLayout(3, 3));
             String name = parameterNames.get(i);
             String label = function.instance() && i == 0 ? msg("science.adapter.receiver") : "arg" + (i + (function.instance() ? 0 : 1));
-            row.add(new JLabel(label + " · " + name), BorderLayout.NORTH);
+            var header = new JPanel(new BorderLayout(3, 0));
+            header.add(new JLabel(label + " · " + name), BorderLayout.CENTER);
+            if (type.isArray() && !name.equals("иркут.математика.Тензор")) {
+                var table = new JButton(msg("science.grid.title"));
+                gridButtons.add(table);
+                table.addActionListener(e -> {
+                    String next = IrkutScientificGridDialog.edit(this, name, type, field.getText());
+                    if (next != null) field.setText(next);
+                });
+                header.add(table, BorderLayout.EAST);
+            }
+            row.add(header, BorderLayout.NORTH);
             if (name.equals("иркут.математика.Тензор")) field.setToolTipText(msg("science.adapter.tensor"));
             if (name.equals("иркут.математика.Комплексное")) field.setToolTipText(msg("science.adapter.complex"));
             row.add(new JBScrollPane(field), BorderLayout.CENTER);
@@ -73,8 +86,7 @@ final class IrkutScientificOperationPanel extends JPanel {
         hint.setEditable(false); hint.setLineWrap(true); hint.setWrapStyleWord(true); hint.setRows(5);
         top.add(hint, BorderLayout.CENTER);
         add(top, BorderLayout.NORTH);
-        result.setEditable(false);
-        var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, input, new JBScrollPane(result));
+        var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, input, result);
         split.setResizeWeight(.5);
         add(split, BorderLayout.CENTER);
         var buttons = new JPanel(new FlowLayout(FlowLayout.LEADING));
@@ -100,20 +112,21 @@ final class IrkutScientificOperationPanel extends JPanel {
     }
 
     private void stale() {
-        result.setText("");
+        result.reset("");
         status.setText(" ");
     }
 
     private void busy(boolean busy) {
         run.setEnabled(!busy); cancel.setEnabled(busy);
         fields.forEach(f -> f.setEditable(!busy));
+        gridButtons.forEach(b -> b.setEnabled(!busy));
     }
 
     private void cancel() {
         generation++;
         if (task != null) task.cancel(true);
         task = null;
-        result.setText("");
+        result.reset("");
         status.setText(msg("science.operation.cancelled"));
         busy(false);
     }
@@ -136,15 +149,18 @@ final class IrkutScientificOperationPanel extends JPanel {
                 msg("science.sdk.title"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
         int current = ++generation;
         String java = IrkutProjectSettings.getInstance(project).javaExecutable();
-        busy(true); result.setText(""); status.setText(msg("workspace.working"));
+        busy(true); result.reset(""); status.setText(msg("workspace.working"));
         task = ApplicationManager.getApplication().executeOnPooledThread(() -> {
             String value = "", error = null;
+            Object raw = null;
             long start = System.nanoTime();
             try {
-                value = IrkutScientificValues.format(IrkutScientificTypedSdk.invoke(function, catalog, java, args));
+                raw = IrkutScientificTypedSdk.invoke(function, catalog, java, args);
+                value = IrkutScientificValues.format(raw);
             } catch (InterruptedException ex) { Thread.currentThread().interrupt(); return; }
             catch (java.io.IOException | RuntimeException ex) { error = ex.getMessage() == null ? ex.toString() : ex.getMessage(); }
             String text = value, failure = error;
+            Object computed = raw;
             long elapsed = (System.nanoTime() - start) / 1_000_000;
             SwingUtilities.invokeLater(() -> {
                 if (closed || project.isDisposed() || generation != current) return;
@@ -153,9 +169,9 @@ final class IrkutScientificOperationPanel extends JPanel {
                     status.setText(msg("science.operation.sdk.changed")); return;
                 }
                 if (failure != null) {
-                    result.setText(failure); status.setText(msg("workspace.error"));
+                    result.reset(failure); status.setText(msg("workspace.error"));
                 } else {
-                    result.setText(text); result.setCaretPosition(0);
+                    result.showValue(computed, text);
                     status.setText(msg("science.operation.result") + " · " + elapsed + " ms");
                 }
             });
