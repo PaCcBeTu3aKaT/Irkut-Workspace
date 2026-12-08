@@ -35,6 +35,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
     private final JButton additional = new JButton();
     private final JButton functions = new JButton();
     private final JButton sdkFunctions = new JButton();
+    private final JButton export = new JButton();
     private List<Integer> extraColumns = List.of();
     private Future<?> plotTask;
     private int plotGeneration;
@@ -63,10 +64,13 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
         var controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
         for (var component : List.of(separatorLabel, separator, header, decimalComma, refresh)) controls.add(component);
         var axes = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
-        for (var component : List.of(xLabel, x, yLabel, y, additional, scatter, functions, sdkFunctions)) axes.add(component);
+        for (var component : List.of(xLabel, x, yLabel, y, additional, scatter)) axes.add(component);
         var top = new JPanel(new BorderLayout());
+        var tools = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
+        for (var component : List.of(functions, sdkFunctions, export)) tools.add(component);
         top.add(controls, BorderLayout.NORTH);
-        top.add(axes, BorderLayout.SOUTH);
+        top.add(axes, BorderLayout.CENTER);
+        top.add(tools, BorderLayout.SOUTH);
         panel.add(top, BorderLayout.NORTH);
         var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JBScrollPane(table), plot);
         split.setResizeWeight(0.35);
@@ -95,6 +99,8 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
         additional.addActionListener(event -> selectAdditional());
         functions.addActionListener(event -> IrkutScientificFunctionPanel.open(panel));
         sdkFunctions.addActionListener(event -> IrkutScientificSdkPanel.open(project, panel));
+        export.setEnabled(false);
+        export.addActionListener(event -> IrkutScientificExport.choosePlot(panel, plot));
         ApplicationManager.getApplication().getMessageBus().connect(this).subscribe(IrkutBundle.LANGUAGE_CHANGED, () ->
                 SwingUtilities.invokeLater(() -> { if (!disposed) { relabel(); installData(); } }));
         relabel();
@@ -110,11 +116,15 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
         additional.setText(msg("science.extra.series"));
         functions.setText(msg("science.function.title"));
         sdkFunctions.setText(msg("science.sdk.title"));
+        export.setText(msg("science.export.title"));
     }
 
     private void reload() {
         if (disposed || project.isDisposed() || !file.isValid()) return;
         int current = ++generation;
+        plotGeneration++;
+        if (plotTask != null) plotTask.cancel(true);
+        export.setEnabled(false);
         if (task != null) task.cancel(true);
         if (file.getLength() > IrkutScientificData.MAX_CHARS * 4L) {
             fail(msg("science.too.large"));
@@ -221,6 +231,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
     private void updatePlot() {
         if (updating || disposed) return;
         int current = ++plotGeneration;
+        export.setEnabled(false);
         if (plotTask != null) plotTask.cancel(true);
         int yc = y.getSelectedIndex();
         additional.setEnabled(yc >= 0 && data.columns() > 1);
@@ -244,7 +255,8 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
                 var result = IrkutScientificData.series(snapshot, useHeader, xc, columns, comma);
                 SwingUtilities.invokeLater(() -> {
                     if (disposed || project.isDisposed() || current != plotGeneration) return;
-                    plot.update(result, xl, yl, dots);
+                    plot.update(result, xl, yl, dots, labels);
+                    export.setEnabled(!result.isEmpty());
                     var rows = new String[result.size()];
                     for (int i = 0; i < result.size(); i++) {
                         var values = result.get(i).statistics();

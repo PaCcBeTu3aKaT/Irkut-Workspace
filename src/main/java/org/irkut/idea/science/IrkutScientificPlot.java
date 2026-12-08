@@ -22,6 +22,7 @@ import java.util.Locale;
 final class IrkutScientificPlot extends JPanel {
     private List<IrkutScientificData.Series> series = List.of();
     private String xLabel = "", yLabel = "";
+    private List<String> seriesLabels = List.of();
     private boolean scatter;
     private static final Color[] COLORS = {
         new JBColor(new Color(38, 104, 170), new Color(126, 181, 244)),
@@ -100,6 +101,12 @@ final class IrkutScientificPlot extends JPanel {
     }
 
     void update(List<IrkutScientificData.Series> series, String xLabel, String yLabel, boolean scatter) {
+        update(series, xLabel, yLabel, scatter, series.stream().map(s -> yLabel).toList());
+    }
+
+    void update(List<IrkutScientificData.Series> series, String xLabel, String yLabel, boolean scatter, List<String> labels) {
+        if (series.size() != labels.size()) throw new IllegalArgumentException("Series label count mismatch");
+        this.seriesLabels = List.copyOf(labels);
         boolean changed = !this.series.equals(series) || !this.xLabel.equals(xLabel) || !this.yLabel.equals(yLabel);
         this.series = List.copyOf(series);
         minX = minY = Double.POSITIVE_INFINITY;
@@ -114,6 +121,41 @@ final class IrkutScientificPlot extends JPanel {
         this.yLabel = yLabel;
         this.scatter = scatter;
         repaint();
+    }
+
+    IrkutScientificExport.Snapshot snapshot() {
+        return new IrkutScientificExport.Snapshot(series, seriesLabels, xLabel);
+    }
+
+    java.awt.image.BufferedImage imageSnapshot() {
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0 || !hasData()) throw new IllegalArgumentException("No graph to export");
+        int rowHeight = JBUI.scale(20);
+        int legend = rowHeight * seriesLabels.size() + JBUI.scale(8);
+        double scale = Math.min(1.0, Math.min(4096.0 / w, 4096.0 / ((long) h + legend)));
+        int imageWidth = Math.max(1, (int)Math.ceil(w * scale));
+        int imageHeight = Math.max(1, (int)Math.ceil(((long) h + legend) * scale));
+        var image = new java.awt.image.BufferedImage(imageWidth, imageHeight, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        try {
+            g.scale(scale, scale);
+            g.setColor(getBackground());
+            g.fillRect(0, 0, w, h + legend);
+            var graph = (Graphics2D) g.create();
+            try {
+                graph.clipRect(0, 0, w, h);
+                paintComponent(graph);
+            } finally { graph.dispose(); }
+            g.setFont(getFont());
+            for (int i = 0; i < seriesLabels.size(); i++) {
+                int y = h + (i + 1) * rowHeight;
+                g.setColor(seriesColor(i));
+                g.fillRect(JBUI.scale(8), y - JBUI.scale(9), JBUI.scale(12), JBUI.scale(8));
+                g.setColor(getForeground());
+                g.drawString(seriesLabels.get(i), JBUI.scale(26), y);
+            }
+        } finally { g.dispose(); }
+        return image;
     }
 
     @Override protected void paintComponent(Graphics graphics) {

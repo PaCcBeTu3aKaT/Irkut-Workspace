@@ -18,6 +18,8 @@ final class IrkutScientificSdkPanel extends JPanel {
     private final JTextField first = new JTextField("1"), second = new JTextField("2");
     private final JLabel status = new JLabel(" ");
     private final JButton run = new JButton(msg("science.sdk.run"));
+    private final JButton export = new JButton(msg("science.export.title"));
+    private IrkutScientificExport.Scalar lastResult;
     private Future<?> task;
     private boolean closed;
     private int generation;
@@ -32,6 +34,9 @@ final class IrkutScientificSdkPanel extends JPanel {
         fields.add(new JLabel("x:")); fields.add(first);
         fields.add(new JLabel("y:")); fields.add(second);
         fields.add(run); fields.add(status);
+        fields.add(export);
+        export.setEnabled(false);
+        export.addActionListener(e -> { if (lastResult != null) IrkutScientificExport.chooseScalar(this, lastResult); });
         add(fields, BorderLayout.CENTER);
         function.addActionListener(e -> selectionChanged());
         run.addActionListener(e -> invoke());
@@ -56,6 +61,8 @@ final class IrkutScientificSdkPanel extends JPanel {
         run.setEnabled(selected != null);
         if (task != null) task.cancel(true);
         generation++;
+        lastResult = null;
+        export.setEnabled(false);
         status.setText(" ");
     }
 
@@ -71,6 +78,8 @@ final class IrkutScientificSdkPanel extends JPanel {
         if (JOptionPane.showConfirmDialog(this, msg("science.sdk.trust") + "\n" + selected.artifact(),
                 msg("science.sdk.title"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
         int current = ++generation;
+        lastResult = null;
+        export.setEnabled(false);
         if (task != null) task.cancel(true);
         var catalog = IrkutSdkLibraryService.catalog(project);
         String java = IrkutProjectSettings.getInstance(project).javaExecutable();
@@ -79,8 +88,11 @@ final class IrkutScientificSdkPanel extends JPanel {
         run.setEnabled(false);
         task = ApplicationManager.getApplication().executeOnPooledThread(() -> {
             String result;
+            IrkutScientificExport.Scalar scalar = null;
             try {
-                result = Double.toString(IrkutScientificSdk.invoke(selected, catalog, java, args));
+                double value = IrkutScientificSdk.invoke(selected, catalog, java, args);
+                result = Double.toString(value);
+                scalar = new IrkutScientificExport.Scalar(selected.toString(), x, selected.arity() == 2 ? y : null, value);
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
                 return;
@@ -88,9 +100,12 @@ final class IrkutScientificSdkPanel extends JPanel {
                 result = msg("workspace.error") + ": " + ex.getMessage();
             }
             String text = result;
+            var completed = scalar;
             SwingUtilities.invokeLater(() -> {
                 if (closed || project.isDisposed() || generation != current) return;
                 status.setText(text);
+                lastResult = completed;
+                export.setEnabled(completed != null);
                 run.setEnabled(true);
             });
         });
