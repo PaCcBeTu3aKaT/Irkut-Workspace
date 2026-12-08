@@ -19,6 +19,8 @@ import java.awt.FlowLayout;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.concurrent.CancellationException;
 import java.util.Locale;
 import java.util.concurrent.Future;
 
@@ -29,7 +31,11 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
     private final JTable table = new JTable();
     private final IrkutScientificPlot plot = new IrkutScientificPlot();
     private final JLabel status = new JLabel();
-    private final JLabel stats = new JLabel();
+    private final JList<String> stats = new JList<>();
+    private final JButton additional = new JButton();
+    private List<Integer> extraColumns = List.of();
+    private Future<?> plotTask;
+    private int plotGeneration;
     private final JLabel separatorLabel = new JLabel();
     private final JLabel xLabel = new JLabel("X:");
     private final JLabel yLabel = new JLabel("Y:");
@@ -55,7 +61,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
         var controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
         for (var component : List.of(separatorLabel, separator, header, decimalComma, refresh)) controls.add(component);
         var axes = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
-        for (var component : List.of(xLabel, x, yLabel, y, scatter)) axes.add(component);
+        for (var component : List.of(xLabel, x, yLabel, y, additional, scatter)) axes.add(component);
         var top = new JPanel(new BorderLayout());
         top.add(controls, BorderLayout.NORTH);
         top.add(axes, BorderLayout.SOUTH);
@@ -65,7 +71,16 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
         split.setDividerLocation(JBUI.scale(180));
         panel.add(split, BorderLayout.CENTER);
         var footer = new JPanel(new BorderLayout());
-        footer.add(stats, BorderLayout.NORTH);
+        stats.setVisibleRowCount(3);
+        stats.setCellRenderer(new DefaultListCellRenderer() {
+            @Override public java.awt.Component getListCellRendererComponent(JList<?> list, Object value,
+                    int index, boolean selected, boolean focus) {
+                var cell = super.getListCellRendererComponent(list, value, index, selected, focus);
+                if (!selected && index >= 0) cell.setForeground(IrkutScientificPlot.seriesColor(index));
+                return cell;
+            }
+        });
+        footer.add(new JBScrollPane(stats), BorderLayout.NORTH);
         footer.add(status, BorderLayout.SOUTH);
         panel.add(footer, BorderLayout.SOUTH);
         refresh.addActionListener(event -> reload());
@@ -75,6 +90,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
         scatter.addActionListener(event -> updatePlot());
         x.addActionListener(event -> updatePlot());
         y.addActionListener(event -> updatePlot());
+        additional.addActionListener(event -> selectAdditional());
         ApplicationManager.getApplication().getMessageBus().connect(this).subscribe(IrkutBundle.LANGUAGE_CHANGED, () ->
                 SwingUtilities.invokeLater(() -> { if (!disposed) { relabel(); installData(); } }));
         relabel();
@@ -87,6 +103,7 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
         decimalComma.setText(msg("science.decimal.comma"));
         scatter.setText(msg("science.scatter"));
         refresh.setText(msg("workspace.refresh"));
+        additional.setText(msg("science.extra.series"));
     }
 
     private void reload() {
@@ -155,27 +172,85 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
                 y.setSelectedIndex(oldY >= 0 && oldY < data.columns() ? oldY : Math.min(1, data.columns() - 1));
             }
         } finally { updating = false; }
+        extraColumns = extraColumns.stream().filter(c -> c < data.columns()).toList();
         status.setText(msg("science.rows") + ": " + Math.max(0, data.rows().size() - rowStart())
                 + " · " + msg("science.columns") + ": " + data.columns()
                 + (data.truncated() ? " · " + msg("science.truncated") : ""));
         updatePlot();
     }
 
-    private void updatePlot() {
-        if (updating || disposed) return;
-        int yc = y.getSelectedIndex();
-        if (yc < 0) {
-            plot.update(List.of(), "", "", scatter.isSelected());
-            stats.setText("");
+    private void selectAdditional() {
+        int primary = y.getSelectedIndex();
+        if (primary < 0) return;
+        var available = new ArrayList<Integer>();
+        var labels = new ArrayList<String>();
+        for (int i = 0; i < data.columns(); i++) {
+            if (i == primary) continue;
+            available.add(i);
+            labels.add(seriesLabel(i));
+        }
+        var selection = new JList<>(labels.toArray(String[]::new));
+        selection.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        selection.setVisibleRowCount(10);
+        selection.setSelectedIndices(java.util.stream.IntStream.range(0, available.size())
+                .filter(i -> extraColumns.contains(available.get(i))).toArray());
+        var content = new JPanel(new BorderLayout(4, 4));
+        content.add(new JLabel(msg("science.extra.hint")), BorderLayout.NORTH);
+        content.add(new JBScrollPane(selection), BorderLayout.CENTER);
+        if (JOptionPane.showConfirmDialog(panel, content, msg("science.extra.series"),
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        var chosen = selection.getSelectedValuesList();
+        if (chosen.size() >= IrkutScientificData.MAX_SERIES) {
+            JOptionPane.showMessageDialog(panel, msg("science.extra.limit"), msg("science.extra.series"), JOptionPane.WARNING_MESSAGE);
             return;
         }
+        extraColumns = java.util.Arrays.stream(selection.getSelectedIndices()).mapToObj(available::get).toList();
+        updatePlot();
+    }
+
+    private String seriesLabel(int column) {
+        return "[" + (column + 1) + "] " + columnName(column);
+    }
+
+    private void updatePlot() {
+        if (updating || disposed) return;
+        int current = ++plotGeneration;
+        if (plotTask != null) plotTask.cancel(true);
+        int yc = y.getSelectedIndex();
+        additional.setEnabled(yc >= 0 && data.columns() > 1);
+        if (yc < 0) {
+            plot.update(List.of(), "", "", scatter.isSelected());
+            stats.setListData(new String[0]);
+            return;
+        }
+        var selected = new ArrayList<Integer>();
+        selected.add(yc);
+        for (int column : extraColumns) if (column != yc && column < data.columns()) selected.add(column);
+        var columns = List.copyOf(selected);
+        var labels = columns.stream().map(this::seriesLabel).toList();
+        var snapshot = data;
+        boolean useHeader = header.isSelected(), comma = decimalComma.isSelected(), dots = scatter.isSelected();
         int xc = x.getSelectedIndex() - 1;
-        var points = IrkutScientificData.points(data, header.isSelected(), xc, yc, decimalComma.isSelected());
-        var values = IrkutScientificData.statistics(data, header.isSelected(), yc, decimalComma.isSelected());
-        plot.update(points, String.valueOf(x.getSelectedItem()), String.valueOf(y.getSelectedItem()), scatter.isSelected());
-        stats.setText("n=" + values.count() + " · " + msg("science.missing") + ": " + values.missing()
-                + " · min=" + format(values.minimum()) + " · max=" + format(values.maximum())
-                + " · " + msg("science.mean") + "=" + format(values.mean()) + " · s=" + format(values.sampleDeviation()));
+        String xl = String.valueOf(x.getSelectedItem()), yl = columns.size() == 1 ? labels.get(0) : "Y";
+        stats.setListData(new String[]{msg("workspace.working")});
+        plotTask = ApplicationManager.getApplication().executeOnPooledThread(() -> {
+            try {
+                var result = IrkutScientificData.series(snapshot, useHeader, xc, columns, comma);
+                SwingUtilities.invokeLater(() -> {
+                    if (disposed || project.isDisposed() || current != plotGeneration) return;
+                    plot.update(result, xl, yl, dots);
+                    var rows = new String[result.size()];
+                    for (int i = 0; i < result.size(); i++) {
+                        var values = result.get(i).statistics();
+                        rows[i] = labels.get(i) + " · n=" + values.count() + " · " + msg("science.missing") + ": " + values.missing()
+                                + " · min=" + format(values.minimum()) + " · max=" + format(values.maximum())
+                                + " · " + msg("science.mean") + "=" + format(values.mean()) + " · s=" + format(values.sampleDeviation());
+                    }
+                    stats.setListData(rows);
+                });
+            } catch (CancellationException ignored) {
+            }
+        });
     }
 
     private static String format(double value) {
@@ -195,6 +270,8 @@ final class IrkutScientificEditor extends UserDataHolderBase implements FileEdit
     @Override public void dispose() {
         disposed = true;
         generation++;
+        plotGeneration++;
         if (task != null) task.cancel(true);
+        if (plotTask != null) plotTask.cancel(true);
     }
 }

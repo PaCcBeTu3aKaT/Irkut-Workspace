@@ -2,11 +2,17 @@ package org.irkut.idea.science;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.concurrent.CancellationException;
+import java.util.regex.Pattern;
 
 public final class IrkutScientificData {
     public static final int MAX_CHARS = 2_000_000;
     public static final int MAX_ROWS = 20_000;
     public static final int MAX_COLUMNS = 128;
+    public static final int MAX_SERIES = 8;
+    private static final Pattern NUMBER = Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
+
     public record Data(List<List<String>> rows, int columns, boolean truncated) {
         public Data { rows = rows.stream().map(List::copyOf).toList(); }
         public String value(int row, int column) {
@@ -17,7 +23,29 @@ public final class IrkutScientificData {
     public record Point(double x, double y) {}
     public record Statistics(int count, int missing, double minimum, double maximum, double mean, double sampleDeviation) {}
 
+    public record Series(int column, List<Point> points, Statistics statistics) {
+        public Series { points = List.copyOf(points); }
+    }
+
     private IrkutScientificData() {}
+
+    public static List<Series> series(Data data, boolean header, int xColumn, List<Integer> yColumns, boolean decimalComma) {
+        if (xColumn < -1 || xColumn >= data.columns()) throw new IllegalArgumentException("Invalid X column");
+        var columns = new LinkedHashSet<>(yColumns);
+        if (columns.size() > MAX_SERIES) throw new IllegalArgumentException("Too many series");
+        var result = new ArrayList<Series>(columns.size());
+        for (int column : columns) {
+            if (column < 0 || column >= data.columns()) throw new IllegalArgumentException("Invalid Y column");
+            checkCancelled();
+            result.add(new Series(column, points(data, header, xColumn, column, decimalComma),
+                    statistics(data, header, column, decimalComma)));
+        }
+        return List.copyOf(result);
+    }
+
+    private static void checkCancelled() {
+        if (Thread.currentThread().isInterrupted()) throw new CancellationException();
+    }
 
     public static Data parse(CharSequence source, char separator) {
         if (source.length() > MAX_CHARS) throw new IllegalArgumentException("Data exceeds preview size");
@@ -78,7 +106,7 @@ public final class IrkutScientificData {
     public static double number(String text, boolean decimalComma) {
         String value = text.strip();
         if (decimalComma && value.indexOf('.') < 0) value = value.replace(',', '.');
-        if (!value.matches("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?")) return Double.NaN;
+        if (!NUMBER.matcher(value).matches()) return Double.NaN;
         try {
             double result = Double.parseDouble(value);
             return Double.isFinite(result) ? result : Double.NaN;
@@ -89,6 +117,7 @@ public final class IrkutScientificData {
         var result = new ArrayList<Point>();
         int start = header ? 1 : 0;
         for (int i = start; i < data.rows().size(); i++) {
+            checkCancelled();
             double x = xColumn < 0 ? i - start + 1 : number(data.value(i, xColumn), decimalComma);
             double y = number(data.value(i, yColumn), decimalComma);
             if (Double.isFinite(x) && Double.isFinite(y)) result.add(new Point(x, y));
@@ -102,6 +131,7 @@ public final class IrkutScientificData {
         double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY, scale = 0;
         int start = header ? 1 : 0;
         for (int i = start; i < data.rows().size(); i++) {
+            checkCancelled();
             double value = number(data.value(i, column), decimalComma);
             if (!Double.isFinite(value)) { missing++; continue; }
             count++;
@@ -114,6 +144,7 @@ public final class IrkutScientificData {
         double mean = 0, m2 = 0;
         int n = 0;
         for (int i = start; i < data.rows().size(); i++) {
+            checkCancelled();
             double value = number(data.value(i, column), decimalComma);
             if (!Double.isFinite(value)) continue;
             double v = value / scale;

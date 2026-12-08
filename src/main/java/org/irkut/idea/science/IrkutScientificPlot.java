@@ -20,10 +20,21 @@ import java.util.List;
 import java.util.Locale;
 
 final class IrkutScientificPlot extends JPanel {
-    private List<IrkutScientificData.Point> points = List.of();
+    private List<IrkutScientificData.Series> series = List.of();
     private String xLabel = "", yLabel = "";
     private boolean scatter;
-    private static final Color SERIES = new JBColor(new Color(38, 104, 170), new Color(126, 181, 244));
+    private static final Color[] COLORS = {
+        new JBColor(new Color(38, 104, 170), new Color(126, 181, 244)),
+        new JBColor(new Color(178, 57, 48), new Color(244, 137, 126)),
+        new JBColor(new Color(34, 128, 77), new Color(111, 209, 147)),
+        new JBColor(new Color(130, 71, 165), new Color(200, 154, 237)),
+        new JBColor(new Color(162, 97, 21), new Color(241, 184, 96)),
+        new JBColor(new Color(22, 126, 135), new Color(104, 217, 220)),
+        new JBColor(new Color(166, 56, 117), new Color(244, 142, 194)),
+        new JBColor(new Color(91, 99, 108), new Color(190, 197, 205))
+    };
+
+    static Color seriesColor(int index) { return COLORS[index % COLORS.length]; }
 
     private IrkutScientificViewport.Axis viewX = IrkutScientificViewport.Axis.full();
     private IrkutScientificViewport.Axis viewY = IrkutScientificViewport.Axis.full();
@@ -88,12 +99,12 @@ final class IrkutScientificPlot extends JPanel {
         viewY = IrkutScientificViewport.Axis.full();
     }
 
-    void update(List<IrkutScientificData.Point> points, String xLabel, String yLabel, boolean scatter) {
-        boolean changed = !this.points.equals(points) || !this.xLabel.equals(xLabel) || !this.yLabel.equals(yLabel);
-        this.points = points;
+    void update(List<IrkutScientificData.Series> series, String xLabel, String yLabel, boolean scatter) {
+        boolean changed = !this.series.equals(series) || !this.xLabel.equals(xLabel) || !this.yLabel.equals(yLabel);
+        this.series = List.copyOf(series);
         minX = minY = Double.POSITIVE_INFINITY;
         maxX = maxY = Double.NEGATIVE_INFINITY;
-        for (var point : points) {
+        for (var item : series) for (var point : item.points()) {
             if (!valid(point)) continue;
             minX = Math.min(minX, point.x()); maxX = Math.max(maxX, point.x());
             minY = Math.min(minY, point.y()); maxY = Math.max(maxY, point.y());
@@ -132,17 +143,19 @@ final class IrkutScientificPlot extends JPanel {
             g.drawString(xLabel, left, getHeight() - JBUI.scale(12));
             g.drawString(yLabel, left, JBUI.scale(15));
             g.clipRect(left, top, right - left + 1, bottom - top + 1);
-            g.setColor(SERIES);
             g.setStroke(new BasicStroke(JBUI.scale(1.5f)));
-            boolean previous = false;
-            int px = 0, py = 0;
-            for (var point : points) {
-                if (!valid(point)) { previous = false; continue; }
-                int x = left + (int)Math.round(viewX.project(fraction(point.x(), minX, maxX)) * (right - left));
-                int y = bottom - (int)Math.round(viewY.project(fraction(point.y(), minY, maxY)) * (bottom - top));
-                if (!scatter && previous) g.drawLine(px, py, x, y);
-                if (scatter || !previous) g.fillOval(x - JBUI.scale(2), y - JBUI.scale(2), JBUI.scale(4), JBUI.scale(4));
-                px = x; py = y; previous = true;
+            for (int index = 0; index < series.size(); index++) {
+                g.setColor(seriesColor(index));
+                boolean previous = false;
+                int px = 0, py = 0;
+                for (var point : series.get(index).points()) {
+                    if (!valid(point)) { previous = false; continue; }
+                    int x = left + (int)Math.round(viewX.project(fraction(point.x(), minX, maxX)) * (right - left));
+                    int y = bottom - (int)Math.round(viewY.project(fraction(point.y(), minY, maxY)) * (bottom - top));
+                    if (!scatter && previous) g.drawLine(px, py, x, y);
+                    if (scatter || !previous) g.fillOval(x - JBUI.scale(2), y - JBUI.scale(2), JBUI.scale(4), JBUI.scale(4));
+                    px = x; py = y; previous = true;
+                }
             }
         } finally { g.dispose(); }
     }
