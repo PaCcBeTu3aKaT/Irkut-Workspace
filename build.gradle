@@ -39,6 +39,9 @@ tasks.withType(JavaCompile).configureEach {
 
 
 tasks.withType(Test).configureEach {
+    systemProperty 'irkut.science.test.java.home', javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(21)
+    }.get().metadata.installationPath.asFile.absolutePath
     testLogging {
         exceptionFormat = 'full'
         events 'failed', 'skipped'
