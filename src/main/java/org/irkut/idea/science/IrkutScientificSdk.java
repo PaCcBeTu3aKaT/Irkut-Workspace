@@ -110,9 +110,7 @@ final class IrkutScientificSdk {
         }
         var java = IrkutJavaExecutable.find(configuredJava, requiredVersion(function), null);
         if (java == null) throw new IOException("Compatible JDK not found");
-        var paths = new ArrayList<Path>();
-        paths.add(function.artifact());
-        for (Path path : catalog.artifacts()) if (!paths.contains(path)) paths.add(path);
+        var paths = IrkutScientificRuntime.classpath(function.artifact(), catalog.artifacts());
         for (Path path : paths) {
             if (!Files.isRegularFile(path) || path.toString().contains(File.pathSeparator))
                 throw new IOException("Invalid SDK classpath");
@@ -126,7 +124,9 @@ final class IrkutScientificSdk {
             Files.writeString(source, WORKER);
             Files.write(input, rows);
             var command = new ArrayList<>(List.of(java.toString(), "-Xmx128m", "-Dfile.encoding=UTF-8",
-                    "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "--class-path", classpath, source.getFileName().toString(), encodeIdentifier(function.owner()), encodeIdentifier(function.name()),
+                    "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"));
+            command.addAll(IrkutScientificRuntime.vectorOptions(IrkutJavaExecutable.home(java), paths));
+            command.addAll(List.of("--class-path", classpath, source.getFileName().toString(), encodeIdentifier(function.owner()), encodeIdentifier(function.name()),
                     Integer.toString(function.arity()), input.getFileName().toString(), results.getFileName().toString()));
             var builder = new ProcessBuilder(command).directory(temp.toFile()).redirectOutput(output.toFile()).redirectError(errors.toFile());
             builder.environment().remove("JAVA_TOOL_OPTIONS");
