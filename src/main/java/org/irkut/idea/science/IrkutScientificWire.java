@@ -17,7 +17,7 @@ public final class IrkutScientificWire {
     static final int MAX_ROWS = 1024;
     static final int MAX_STRING_BYTES = 262_144;
     private static final String PREFIX = "иркут.математика.";
-    private static final String OBJECT = "Lиркут/математика/(?:Вектор|Матрица|Комплексное|Тензор);";
+    private static final String OBJECT = "Lиркут/математика/(?:Вектор|Матрица|Комплексное|Тензор|Выражение);";
     private static final String TYPE = "(?:\\[\\[D|\\[D|\\[I|D|I|J|Z|Ljava/lang/String;|" + OBJECT + ")";
 
     private IrkutScientificWire() {}
@@ -29,20 +29,22 @@ public final class IrkutScientificWire {
         String mapped = descriptor.replace("Lиркут/математика/Вектор;", "[D")
                 .replace("Lиркут/математика/Комплексное;", "[D")
                 .replace("Lиркут/математика/Матрица;", "[[D")
-                .replace("Lиркут/математика/Тензор;", "[[D");
+                .replace("Lиркут/математика/Тензор;", "[[D")
+                .replace("Lиркут/математика/Выражение;", "Ljava/lang/String;");
         return MethodType.fromMethodDescriptorString(mapped, IrkutScientificWire.class.getClassLoader());
     }
 
     static boolean adapted(String owner) {
         return owner.equals(PREFIX + "Вектор") || owner.equals(PREFIX + "Матрица") ||
-                owner.equals(PREFIX + "Комплексное") || owner.equals(PREFIX + "Тензор");
+                owner.equals(PREFIX + "Комплексное") || owner.equals(PREFIX + "Тензор") ||
+                owner.equals(PREFIX + "Выражение");
     }
 
     static MethodType inputSignature(String owner, String descriptor, boolean instance) {
         var sig = signature(descriptor);
         if (!instance) return sig;
         if (!adapted(owner)) throw new IllegalArgumentException("Unsupported receiver");
-        Class<?> receiver = owner.endsWith(".Вектор") || owner.endsWith(".Комплексное")
+        Class<?> receiver = owner.equals(PREFIX + "Выражение") ? String.class : owner.endsWith(".Вектор") || owner.endsWith(".Комплексное")
                 ? double[].class : double[][].class;
         return sig.insertParameterTypes(0, receiver);
     }
@@ -71,6 +73,11 @@ public final class IrkutScientificWire {
 
     private static Object toSdk(Class<?> actual, Object value) throws Exception {
         if (!adapted(actual.getName())) return value;
+        if (actual.getName().endsWith(".Выражение")) {
+            String text = (String)value;
+            if (text.length() > 4096) throw new IllegalArgumentException("Expression too long");
+            return actual.getConstructor(String.class).newInstance(text);
+        }
         if (actual.getName().endsWith(".Вектор"))
             return actual.getConstructor(double[].class).newInstance(value);
         if (actual.getName().endsWith(".Матрица"))
@@ -100,6 +107,7 @@ public final class IrkutScientificWire {
     private static Object fromSdk(Class<?> actual, Object value) throws Exception {
         if (!adapted(actual.getName())) return value;
         if (value == null) throw new IOException("Null SDK result");
+        if (actual.getName().endsWith(".Выражение")) return value.toString();
         if (actual.getName().endsWith(".Вектор")) return actual.getMethod("данные").invoke(value);
         if (actual.getName().endsWith(".Матрица")) return actual.getMethod("строки_данных").invoke(value);
         if (actual.getName().endsWith(".Комплексное"))
@@ -203,7 +211,9 @@ public final class IrkutScientificWire {
             if (Files.size(request) > MAX_FILE) throw new IOException("Scientific request too large");
             Object[] values;
             String ownerName, methodName, descriptor;
-            boolean instance;
+            boolean instance, sampling;
+            double from = 0, to = 0;
+            int count = 0;
             MethodType signature;
             try (var in = new DataInputStream(Files.newInputStream(request))) {
                 readMagic(in);
@@ -216,6 +226,14 @@ public final class IrkutScientificWire {
                     throw new IOException("Unsupported SDK owner");
                 values = new Object[signature.parameterCount()];
                 for (int i = 0; i < values.length; i++) values[i] = readValue(in, signature.parameterType(i));
+                sampling = in.readBoolean();
+                if (sampling) {
+                    from = in.readDouble(); to = in.readDouble(); count = in.readInt();
+                    if (!instance || !ownerName.equals(PREFIX + "Выражение") ||
+                            !symbolicMethod(methodName, descriptor) || !Double.isFinite(from) ||
+                            !Double.isFinite(to) || from >= to || count < 2 || count > 4096)
+                        throw new IOException("Invalid symbolic sampling request");
+                }
                 requireEnd(in);
             }
             Files.delete(request);
@@ -228,25 +246,50 @@ public final class IrkutScientificWire {
             try (var out = new DataOutputStream(Files.newOutputStream(pending))) {
                 out.writeInt(MAGIC);
                 Object value = null;
+                double[][] samples = null;
                 String error = null;
                 try {
                     int offset = instance ? 1 : 0;
                     Object receiver = instance ? toSdk(owner, values[0]) : null;
                     Object[] parameters = new Object[actual.parameterCount()];
                     for (int i = 0; i < parameters.length; i++) parameters[i] = toSdk(actual.parameterType(i), values[i + offset]);
-                    value = fromSdk(actual.returnType(), method.invoke(receiver, parameters));
+                    Object transformed = method.invoke(receiver, parameters);
+                    value = fromSdk(actual.returnType(), transformed);
+                    if (sampling) samples = symbolicSamples(owner, receiver, transformed, from, to, count);
                 } catch (Exception ex) {
                     var cause = ex instanceof java.lang.reflect.InvocationTargetException invocation ? invocation.getCause() : ex;
                     error = cause == null ? ex.toString() : cause.toString();
                     if (error.length() > 1024) error = error.substring(0, 1024);
                 }
                 out.writeBoolean(error == null);
-                if (error == null) writeValue(out, signature.returnType(), value);
-                else writeValue(out, String.class, error);
+                if (error == null) {
+                    writeValue(out, signature.returnType(), value);
+                    if (sampling) writeValue(out, double[][].class, samples);
+                } else writeValue(out, String.class, error);
             }
             Files.move(pending, result, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             idle = System.nanoTime();
         }
+    }
+
+    static boolean symbolicMethod(String name, String descriptor) {
+        String result = "Lиркут/математика/Выражение;";
+        return (name.equals("производная") && descriptor.equals("(I)" + result))
+                || ((name.equals("упростить") || name.equals("первообразная")) && descriptor.equals("()" + result));
+    }
+
+    private static double[][] symbolicSamples(Class<?> owner, Object original, Object transformed,
+                                               double from, double to, int count) throws Exception {
+        var evaluate = owner.getMethod("вычислить", double.class);
+        double[][] samples = new double[3][count];
+        for (int i = 0; i < count; i++) {
+            double f = i / (double)(count - 1);
+            double x = from * (1 - f) + to * f;
+            samples[0][i] = x;
+            samples[1][i] = (double)evaluate.invoke(original, x);
+            samples[2][i] = (double)evaluate.invoke(transformed, x);
+        }
+        return samples;
     }
 
     public static void main(String[] args) throws Exception {

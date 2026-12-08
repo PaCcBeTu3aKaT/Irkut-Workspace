@@ -88,6 +88,22 @@ final class IrkutScientificSession implements AutoCloseable {
 
     synchronized Object invoke(IrkutScientificTypedSdk.Function function, Object... args)
             throws IOException, InterruptedException {
+        return exchange(function, null, 0, args);
+    }
+
+    record SymbolicResult(String expression, double[][] samples) {}
+
+    synchronized SymbolicResult symbolic(IrkutScientificTypedSdk.Function function, double from, double to,
+                                        int count, Object... args) throws IOException, InterruptedException {
+        if (!function.instance() || !function.owner().equals("иркут.математика.Выражение") ||
+                !IrkutScientificWire.symbolicMethod(function.name(), function.descriptor()) ||
+                !Double.isFinite(from) || !Double.isFinite(to) || from >= to || count < 2 || count > 4096)
+            throw new IllegalArgumentException("Invalid symbolic sampling request");
+        return (SymbolicResult)exchange(function, new double[]{from,to}, count, args);
+    }
+
+    private Object exchange(IrkutScientificTypedSdk.Function function, double[] range, int count, Object... args)
+            throws IOException, InterruptedException {
         if (closed) throw new IOException("Scientific session closed");
         if (!allowed.contains(function)) throw new IllegalArgumentException("Function not in this session's SDK artifact");
         var signature = IrkutScientificWire.inputSignature(function.owner(), function.descriptor(), function.instance());
@@ -101,6 +117,10 @@ final class IrkutScientificSession implements AutoCloseable {
                 out.writeBoolean(function.instance());
                 for (int i = 0; i < args.length; i++)
                     IrkutScientificWire.writeValue(out, signature.parameterType(i), args[i]);
+                out.writeBoolean(range != null);
+                if (range != null) {
+                    out.writeDouble(range[0]); out.writeDouble(range[1]); out.writeInt(count);
+                }
             }
             if (Files.size(pending) > IrkutScientificWire.MAX_FILE) throw new IOException("Scientific request too large");
             Files.move(pending, request, StandardCopyOption.ATOMIC_MOVE);
@@ -109,8 +129,15 @@ final class IrkutScientificSession implements AutoCloseable {
             String remoteError = null;
             try (var in = new DataInputStream(Files.newInputStream(result))) {
                 IrkutScientificWire.readMagic(in);
-                if (in.readBoolean()) value = IrkutScientificWire.readValue(in, signature.returnType());
-                else {
+                if (in.readBoolean()) {
+                    value = IrkutScientificWire.readValue(in, signature.returnType());
+                    if (range != null) {
+                        double[][] samples = (double[][])IrkutScientificWire.readValue(in, double[][].class);
+                        if (samples.length != 3 || samples[0].length != count || samples[1].length != count || samples[2].length != count)
+                            throw new IOException("Invalid symbolic sample dimensions");
+                        value = new SymbolicResult((String)value, samples);
+                    }
+                } else {
                     remoteError = (String) IrkutScientificWire.readValue(in, String.class);
                     value = null;
                 }
