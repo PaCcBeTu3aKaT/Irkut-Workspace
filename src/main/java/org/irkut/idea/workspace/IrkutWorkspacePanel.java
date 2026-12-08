@@ -136,6 +136,7 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
         page.add(top, BorderLayout.NORTH);
         configureTree(libraryTree);
         details.setEditable(false);
+        details.setFont(new JLabel().getFont());
         details.setLineWrap(false);
         details.setBorder(JBUI.Borders.empty(4));
         var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JBScrollPane(libraryTree), new JBScrollPane(details));
@@ -375,24 +376,43 @@ final class IrkutWorkspacePanel extends JPanel implements Disposable {
     private void importSelectedType() {
         var type = selectedType();
         if (type == null || project.isDisposed()) return;
-        var editor = FileEditorManager.getInstance(project).getSelectedTextEditor();
-        if (editor == null) {
-            selectionStatus.setText(msg("workspace.open.irk"));
-            return;
-        }
-        var document = editor.getDocument();
+        var editors = FileEditorManager.getInstance(project);
+        var editor = editors.getSelectedTextEditor();
         var manager = PsiDocumentManager.getInstance(project);
-        manager.commitDocument(document);
-        var file = manager.getPsiFile(document);
-        if (file == null || file.getFileType() != IrkutFileType.INSTANCE || !file.isWritable() || !document.isWritable()) {
+        var document = editor == null ? null : editor.getDocument();
+        if (document == null) {
+            var selected = editors.getSelectedFiles();
+            if (selected.length == 1 && selected[0].getFileType() == IrkutFileType.INSTANCE)
+                document = FileDocumentManager.getInstance().getDocument(selected[0]);
+        }
+        if (document == null) {
             selectionStatus.setText(msg("workspace.open.irk"));
             return;
         }
-        boolean[] inserted = {false};
+        var target = document;
+        manager.commitDocument(target);
+        var file = manager.getPsiFile(target);
+        if (file == null || file.getFileType() != IrkutFileType.INSTANCE) {
+            selectionStatus.setText(msg("workspace.open.irk"));
+            return;
+        }
+        if (!file.isWritable() || !target.isWritable()) {
+            selectionStatus.setText(msg("workspace.import.readonly") + " " + file.getName());
+            return;
+        }
+        IrkutLibraryContext.ImportResult[] outcome = {IrkutLibraryContext.ImportResult.INVALID};
         WriteCommandAction.runWriteCommandAction(project, () -> {
-            inserted[0] = IrkutLibraryContext.insertImport(file, document, type.qualifiedName());
+            outcome[0] = IrkutLibraryContext.insertImportDetailed(file, target, type.qualifiedName());
         });
-        selectionStatus.setText(msg(inserted[0] ? "workspace.imported" : "workspace.import.skipped"));
+        String key = switch (outcome[0]) {
+            case INSERTED -> "workspace.imported";
+            case ALREADY_IMPORTED -> "workspace.import.already";
+            case CONFLICT -> "workspace.import.conflict";
+            case READ_ONLY -> "workspace.import.readonly";
+            case INVALID -> "workspace.import.invalid";
+        };
+        selectionStatus.setText(msg(key) + " " + file.getName());
+        selectionStatus.setToolTipText(type.qualifiedName() + " · " + file.getName());
     }
 
     private static final class ResourceNode extends DefaultMutableTreeNode {

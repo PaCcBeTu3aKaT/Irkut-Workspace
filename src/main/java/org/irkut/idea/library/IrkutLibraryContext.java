@@ -60,20 +60,27 @@ public final class IrkutLibraryContext {
         insertImport(context.getFile(), document, qualifiedName);
     }
 
+    public enum ImportResult { INSERTED, ALREADY_IMPORTED, CONFLICT, INVALID, READ_ONLY }
+
     public static boolean insertImport(PsiFile file, com.intellij.openapi.editor.Document document, String qualifiedName) {
+        return insertImportDetailed(file, document, qualifiedName) == ImportResult.INSERTED;
+    }
+
+    public static ImportResult insertImportDetailed(PsiFile file, com.intellij.openapi.editor.Document document, String qualifiedName) {
         int dot = qualifiedName.lastIndexOf('.');
-        if (dot <= 0 || !file.isWritable() || !document.isWritable()) return false;
+        if (dot <= 0 || dot == qualifiedName.length() - 1) return ImportResult.INVALID;
+        if (!file.isWritable() || !document.isWritable()) return ImportResult.READ_ONLY;
         var manager = PsiDocumentManager.getInstance(file.getProject());
         manager.commitDocument(document);
         var imports = IrkutProjectSymbols.imports(file);
-        if (imports.contains(qualifiedName) || imports.contains(qualifiedName.substring(0, dot) + ".*")) return false;
+        if (imports.contains(qualifiedName) || imports.contains(qualifiedName.substring(0, dot) + ".*")) return ImportResult.ALREADY_IMPORTED;
         String name = qualifiedName.substring(dot + 1);
-        if (imports.stream().anyMatch(value -> value.endsWith("." + name) && !value.equals(qualifiedName))) return false;
+        if (imports.stream().anyMatch(value -> value.endsWith("." + name) && !value.equals(qualifiedName))) return ImportResult.CONFLICT;
         String text = document.getText();
         int offset = insertionOffset(text);
         String lead = offset > 0 && text.charAt(offset - 1) != '\n' ? "\n" : "";
         document.insertString(offset, lead + "подключить " + qualifiedName + "\n");
         manager.commitDocument(document);
-        return true;
+        return ImportResult.INSERTED;
     }
 }
