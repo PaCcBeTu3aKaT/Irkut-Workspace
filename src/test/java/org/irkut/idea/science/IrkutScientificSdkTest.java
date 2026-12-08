@@ -20,7 +20,10 @@ public class IrkutScientificSdkTest {
         var bad = new IrkutSdkCatalog.Member("other", "method", false, List.of(), "", "(D)D");
         var array = new IrkutSdkCatalog.Member("array", "method", true, List.of(), "", "([D)D");
         var type = new IrkutSdkCatalog.Type("иркут.мат.Мат", "иркут.мат", "Мат", List.of(one, two, bad, array), path, true);
-        var catalog = new IrkutSdkCatalog.Catalog(List.of(path), Map.of(type.qualifiedName(), type), List.of());
+        var internal = new IrkutSdkCatalog.Type("иркут.наука.внутреннее.Ядро", "иркут.наука.внутреннее", "Ядро",
+                List.of(one), path, true);
+        var catalog = new IrkutSdkCatalog.Catalog(List.of(path),
+                Map.of(type.qualifiedName(), type, internal.qualifiedName(), internal), List.of());
         var result = IrkutScientificSdk.functions(catalog);
         assertEquals(2, result.size());
         assertEquals("pow", result.get(0).name());
@@ -66,6 +69,13 @@ public class IrkutScientificSdkTest {
                 for (Path path : files.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
+    }
+
+    @Test public void identifiersAreAsciiOnProcessCommandLine() {
+        String encoded = IrkutScientificSdk.encodeIdentifier("иркут.математика.Математика");
+        assertTrue(encoded.chars().allMatch(c -> c < 128));
+        assertEquals("иркут.математика.Математика", new String(java.util.Base64.getDecoder().decode(encoded),
+                java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Test public void protocolRequiresExactlyOneNumericResult() throws Exception {

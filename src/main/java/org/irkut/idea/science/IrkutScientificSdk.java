@@ -10,6 +10,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
+import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -30,8 +32,10 @@ final class IrkutScientificSdk {
                     if (arity < 1 || arity > 2) throw new IllegalArgumentException("Invalid arity");
                     Class<?>[] types = new Class<?>[arity];
                     java.util.Arrays.fill(types, double.class);
-                    Class<?> owner = Class.forName(args[0], false, ClassLoader.getSystemClassLoader());
-                    var method = owner.getDeclaredMethod(args[1], types);
+                    String ownerName = new String(java.util.Base64.getDecoder().decode(args[0]), java.nio.charset.StandardCharsets.UTF_8);
+                    String methodName = new String(java.util.Base64.getDecoder().decode(args[1]), java.nio.charset.StandardCharsets.UTF_8);
+                    Class<?> owner = Class.forName(ownerName, false, ClassLoader.getSystemClassLoader());
+                    var method = owner.getDeclaredMethod(methodName, types);
                     if (!java.lang.reflect.Modifier.isPublic(method.getModifiers())
                             || !java.lang.reflect.Modifier.isStatic(method.getModifiers())
                             || method.getReturnType() != double.class)
@@ -62,7 +66,8 @@ final class IrkutScientificSdk {
     static List<Function> functions(IrkutSdkCatalog.Catalog catalog) {
         var result = new ArrayList<Function>();
         for (var type : catalog.types().values()) {
-            if (!type.qualifiedName().startsWith("иркут.") || !catalog.artifacts().contains(type.artifact())) continue;
+            if (!type.qualifiedName().startsWith("иркут.") || !catalog.artifacts().contains(type.artifact())
+                    || type.qualifiedName().startsWith("иркут.наука.внутреннее.")) continue;
             for (var member : type.members()) {
                 if (!member.isStatic() || !member.kind().equals("method")) continue;
                 int arity = switch (member.descriptor()) { case "(D)D" -> 1; case "(DD)D" -> 2; default -> 0; };
@@ -121,8 +126,8 @@ final class IrkutScientificSdk {
             Files.writeString(source, WORKER);
             Files.write(input, rows);
             var command = new ArrayList<>(List.of(java.toString(), "-Xmx128m", "-Dfile.encoding=UTF-8",
-                    "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "--class-path", classpath, source.toString(), function.owner(), function.name(),
-                    Integer.toString(function.arity()), input.toString(), results.toString()));
+                    "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "--class-path", classpath, source.getFileName().toString(), encodeIdentifier(function.owner()), encodeIdentifier(function.name()),
+                    Integer.toString(function.arity()), input.getFileName().toString(), results.getFileName().toString()));
             var builder = new ProcessBuilder(command).directory(temp.toFile()).redirectOutput(output.toFile()).redirectError(errors.toFile());
             builder.environment().remove("JAVA_TOOL_OPTIONS");
             builder.environment().remove("JDK_JAVA_OPTIONS");
@@ -152,6 +157,10 @@ final class IrkutScientificSdk {
                 try { Files.deleteIfExists(file); } catch (IOException ignored) {}
             }
         }
+    }
+
+    static String encodeIdentifier(String value) {
+        return Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));
     }
 
     static double decode(String output) throws IOException {
