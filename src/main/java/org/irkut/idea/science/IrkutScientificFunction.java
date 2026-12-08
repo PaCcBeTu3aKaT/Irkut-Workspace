@@ -18,7 +18,31 @@ final class IrkutScientificFunction {
 
     private IrkutScientificFunction() {}
 
-    static DoubleUnaryOperator compile(String formula) {
+    private record Expression(DoubleUnaryOperator operation, String code) implements DoubleUnaryOperator {
+        @Override public double applyAsDouble(double x) { return operation.applyAsDouble(x); }
+    }
+
+    static DoubleUnaryOperator compile(String formula) { return parse(formula); }
+
+    static String irkutExpression(String formula) { return parse(formula).code(); }
+
+    static String irkutFunction(String formula) {
+        return "подключить java.lang.Math\n\nфункция график(x: дробное64): дробное64 {\n    вернуть "
+                + irkutExpression(formula) + "\n}\n";
+    }
+
+    static String irkutProgram(String formula, double from, double to, int count) {
+        if (!Double.isFinite(from) || !Double.isFinite(to) || from >= to || count < 2 || count > MAX_SAMPLES)
+            throw new IllegalArgumentException("Invalid range or sample count");
+        return irkutFunction(formula)
+                + "\nвывести(\"x,y\")\nдля i в 0.." + (count - 1) + " {\n"
+                + "    пусть f = i / " + Double.toString((double)(count - 1)) + "\n"
+                + "    пусть x = (" + Double.toString(from) + ") * (1.0 - f) + (" + Double.toString(to) + ") * f\n"
+                + "    пусть y = график(x)\n"
+                + "    вывести(\"\" + x + \",\" + y)\n}\n";
+    }
+
+    private static Expression parse(String formula) {
         if (formula.length() > MAX_LENGTH) throw new IllegalArgumentException("Formula too long");
         var parser = new Parser(formula);
         var expression = parser.sum();
@@ -69,37 +93,37 @@ final class IrkutScientificFunction {
         }
         IllegalArgumentException error() { return new IllegalArgumentException("Invalid formula at " + (pos + 1)); }
 
-        DoubleUnaryOperator sum() {
+        Expression sum() {
             var result = product();
             while (true) {
-                if (take('+')) { var a = result; var b = product(); result = x -> a.applyAsDouble(x) + b.applyAsDouble(x); }
-                else if (take('-')) { var a = result; var b = product(); result = x -> a.applyAsDouble(x) - b.applyAsDouble(x); }
+                if (take('+')) { var a = result; var b = product(); result = new Expression(x -> a.applyAsDouble(x) + b.applyAsDouble(x), "(" + a.code() + " + " + b.code() + ")"); }
+                else if (take('-')) { var a = result; var b = product(); result = new Expression(x -> a.applyAsDouble(x) - b.applyAsDouble(x), "(" + a.code() + " - " + b.code() + ")"); }
                 else return result;
             }
         }
 
-        DoubleUnaryOperator product() {
+        Expression product() {
             var result = unary();
             while (true) {
-                if (take('*')) { var a = result; var b = unary(); result = x -> a.applyAsDouble(x) * b.applyAsDouble(x); }
-                else if (take('/')) { var a = result; var b = unary(); result = x -> a.applyAsDouble(x) / b.applyAsDouble(x); }
+                if (take('*')) { var a = result; var b = unary(); result = new Expression(x -> a.applyAsDouble(x) * b.applyAsDouble(x), "(" + a.code() + " * " + b.code() + ")"); }
+                else if (take('/')) { var a = result; var b = unary(); result = new Expression(x -> a.applyAsDouble(x) / b.applyAsDouble(x), "(" + a.code() + " / " + b.code() + ")"); }
                 else return result;
             }
         }
 
-        DoubleUnaryOperator unary() {
+        Expression unary() {
             if (take('+')) return unary();
-            if (take('-')) { var a = unary(); return x -> -a.applyAsDouble(x); }
+            if (take('-')) { var a = unary(); return new Expression(x -> -a.applyAsDouble(x), "(-" + a.code() + ")"); }
             return power();
         }
 
-        DoubleUnaryOperator power() {
+        Expression power() {
             var a = atom();
-            if (take('^')) { var b = unary(); return x -> Math.pow(a.applyAsDouble(x), b.applyAsDouble(x)); }
+            if (take('^')) { var b = unary(); return new Expression(x -> Math.pow(a.applyAsDouble(x), b.applyAsDouble(x)), "Math.pow(" + a.code() + ", " + b.code() + ")"); }
             return a;
         }
 
-        DoubleUnaryOperator atom() {
+        Expression atom() {
             if (take('(')) {
                 var a = sum();
                 if (!take(')')) throw error();
@@ -110,24 +134,35 @@ final class IrkutScientificFunction {
             if (pos < s.length() && Character.isLetter(s.charAt(pos))) {
                 while (pos < s.length() && Character.isLetter(s.charAt(pos))) pos++;
                 String name = s.substring(begin, pos).toLowerCase(Locale.ROOT);
-                if (name.equals("x") || name.equals("х")) return x -> x;
-                if (name.equals("pi") || name.equals("π")) return x -> Math.PI;
-                if (name.equals("e")) return x -> Math.E;
-                DoubleUnaryOperator fn = switch (name) {
-                    case "sin", "син" -> Math::sin;
-                    case "cos", "кос" -> Math::cos;
-                    case "tan", "тан" -> Math::tan;
-                    case "sqrt", "корень" -> Math::sqrt;
-                    case "abs", "модуль" -> Math::abs;
+                if (name.equals("x") || name.equals("х")) return new Expression(x -> x, "x");
+                if (name.equals("pi") || name.equals("π")) return new Expression(x -> Math.PI, "Math.PI");
+                if (name.equals("e")) return new Expression(x -> Math.E, "Math.E");
+                String method = switch (name) {
+                    case "sin", "син" -> "sin";
+                    case "cos", "кос" -> "cos";
+                    case "tan", "тан" -> "tan";
+                    case "sqrt", "корень" -> "sqrt";
+                    case "abs", "модуль" -> "abs";
+                    case "exp" -> "exp";
+                    case "ln" -> "log";
+                    case "log", "logten" -> "log10";
+                    default -> throw error();
+                };
+                DoubleUnaryOperator fn = switch (method) {
+                    case "sin" -> Math::sin;
+                    case "cos" -> Math::cos;
+                    case "tan" -> Math::tan;
+                    case "sqrt" -> Math::sqrt;
+                    case "abs" -> Math::abs;
                     case "exp" -> Math::exp;
-                    case "ln" -> Math::log;
-                    case "log", "logten" -> Math::log10;
+                    case "log" -> Math::log;
+                    case "log10" -> Math::log10;
                     default -> throw error();
                 };
                 if (!take('(')) throw error();
                 var a = sum();
                 if (!take(')')) throw error();
-                return x -> fn.applyAsDouble(a.applyAsDouble(x));
+                return new Expression(x -> fn.applyAsDouble(a.applyAsDouble(x)), "Math." + method + "(" + a.code() + ")");
             }
             while (pos < s.length() && (digit(s.charAt(pos)) || s.charAt(pos) == '.')) pos++;
             if (pos > begin && pos < s.length() && (s.charAt(pos) == 'e' || s.charAt(pos) == 'E')) {
@@ -138,7 +173,7 @@ final class IrkutScientificFunction {
             if (begin == pos) throw error();
             double value = IrkutScientificData.number(s.substring(begin, pos), false);
             if (!Double.isFinite(value)) throw error();
-            return x -> value;
+            return new Expression(x -> value, Double.toString(value));
         }
 
         private boolean digit(char c) { return c >= '0' && c <= '9'; }
