@@ -12,6 +12,8 @@ import java.util.Base64;
 
 public final class IrkutScientificWire {
     static final int MAGIC = 0x49524B31;
+    static final int UNITS_MAGIC = 0x49525531;
+    static final String UNITS_OWNER = "иркут.физика.Единицы";
     static final int MAX_FILE = 4 * 1024 * 1024;
     static final int MAX_ELEMENTS = 65_536;
     static final int MAX_ROWS = 1024;
@@ -209,6 +211,15 @@ public final class IrkutScientificWire {
                 continue;
             }
             if (Files.size(request) > MAX_FILE) throw new IOException("Scientific request too large");
+            boolean units;
+            try (var header = new DataInputStream(Files.newInputStream(request))) {
+                units = header.readInt() == UNITS_MAGIC;
+            }
+            if (units) {
+                unitsRequest(request, pending, result);
+                idle = System.nanoTime();
+                continue;
+            }
             Object[] values;
             String ownerName, methodName, descriptor;
             boolean instance, sampling;
@@ -270,6 +281,84 @@ public final class IrkutScientificWire {
             Files.move(pending, result, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             idle = System.nanoTime();
         }
+    }
+
+    private static Object unit(Class<?> units, Class<?> unitType, String name) throws Exception {
+        if (name.length() > 128 || !name.matches("[\\p{L}_][\\p{L}\\p{N}_]*"))
+            throw new IllegalArgumentException("Invalid unit name");
+        var field = units.getDeclaredField(name);
+        if (!Modifier.isPublic(field.getModifiers()) || !Modifier.isStatic(field.getModifiers()) ||
+                field.getType() != unitType) throw new IllegalArgumentException("Unsupported unit field");
+        return field.get(null);
+    }
+
+    private static void unitsRequest(Path request, Path pending, Path result) throws Exception {
+        String operation, a, b, target;
+        double x, y;
+        int exponent;
+        try (var in = new DataInputStream(Files.newInputStream(request))) {
+            if (in.readInt() != UNITS_MAGIC) throw new IOException("Invalid units protocol");
+            operation = (String)readValue(in,String.class);
+            a = (String)readValue(in,String.class);
+            b = (String)readValue(in,String.class);
+            target = (String)readValue(in,String.class);
+            x = in.readDouble(); y = in.readDouble(); exponent = in.readInt();
+            requireEnd(in);
+        }
+        Files.delete(request);
+        double si=0, converted=0;
+        String dimension="", symbol="";
+        boolean absolute=false, hasTarget=false;
+        String error=null;
+        try {
+            if (!Double.isFinite(x) || !Double.isFinite(y) || exponent < -16 || exponent > 16)
+                throw new IllegalArgumentException("Invalid quantity or exponent");
+            var units = Class.forName(UNITS_OWNER);
+            var u = Class.forName("иркут.физика.Единица");
+            var q = Class.forName("иркут.физика.Величина");
+            var value = u.getMethod("значение",double.class);
+            Object first = value.invoke(unit(units,u,a),x);
+            Object quantity;
+            switch(operation) {
+                case "CONVERT" -> {
+                    if(target.isEmpty())throw new IllegalArgumentException("Target unit required");
+                    quantity=first;
+                }
+                case "ADD","SUBTRACT","MULTIPLY","DIVIDE" -> {
+                    Object second=value.invoke(unit(units,u,b),y);
+                    String method=switch(operation){
+                        case "ADD"->"сложить";case "SUBTRACT"->"вычесть";
+                        case "MULTIPLY"->"умножить";default->"разделить";
+                    };
+                    quantity=q.getMethod(method,q).invoke(first,second);
+                }
+                case "POWER" -> quantity=q.getMethod("степень",int.class).invoke(first,exponent);
+                default -> throw new IllegalArgumentException("Unknown quantity operation");
+            }
+            si=(double)q.getMethod("си").invoke(quantity);
+            dimension=q.getMethod("размерность").invoke(quantity).toString();
+            absolute=(boolean)q.getMethod("абсолютная_температура").invoke(quantity);
+            if(!target.isEmpty()){
+                Object destination=unit(units,u,target);
+                converted=(double)q.getMethod("в",u).invoke(quantity,destination);
+                if(!Double.isFinite(converted))throw new IllegalArgumentException("Nonfinite conversion");
+                symbol=destination.toString();
+                hasTarget=true;
+            }
+        } catch(Exception ex) {
+            var cause=ex instanceof java.lang.reflect.InvocationTargetException invocation?invocation.getCause():ex;
+            error=cause==null?ex.toString():cause.toString();
+            if(error.length()>1024)error=error.substring(0,1024);
+        }
+        try(var out=new DataOutputStream(Files.newOutputStream(pending))){
+            out.writeInt(MAGIC);out.writeBoolean(error==null);
+            if(error!=null)writeValue(out,String.class,error);
+            else{
+                out.writeDouble(si);writeValue(out,String.class,dimension);out.writeBoolean(absolute);
+                out.writeBoolean(hasTarget);out.writeDouble(converted);writeValue(out,String.class,symbol);
+            }
+        }
+        Files.move(pending,result,java.nio.file.StandardCopyOption.ATOMIC_MOVE);
     }
 
     static boolean symbolicMethod(String name, String descriptor) {

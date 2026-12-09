@@ -22,7 +22,7 @@ import java.util.concurrent.Future;
 
 public final class IrkutScientificWorkspacePanel extends JPanel {
     private final Project project;
-    private final JButton formula = new JButton(), scalar = new JButton(), sparse = new JButton(), matrix = new JButton(), symbolic = new JButton(), refresh = new JButton(), open = new JButton();
+    private final JButton formula = new JButton(), scalar = new JButton(), sparse = new JButton(), matrix = new JButton(), symbolic = new JButton(), units = new JButton(), refresh = new JButton(), open = new JButton();
     private final JBTextField query = new JBTextField();
     private final JComboBox<IrkutScientificCatalogModel.Scope> scope = new JComboBox<>(IrkutScientificCatalogModel.Scope.values());
     private final JCheckBox readyOnly = new JCheckBox();
@@ -42,12 +42,13 @@ public final class IrkutScientificWorkspacePanel extends JPanel {
         this.project = project;
         delay.setRepeats(false);
         var quick = new JPanel(new GridLayout(0, 1, 4, 4));
-        for (var button : List.of(formula, scalar, sparse, matrix, symbolic)) quick.add(button);
+        for (var button : List.of(formula, scalar, sparse, matrix, symbolic, units)) quick.add(button);
         formula.addActionListener(e -> IrkutScientificFunctionPanel.open(this));
         scalar.addActionListener(e -> IrkutScientificSdkPanel.open(project, this));
         sparse.addActionListener(e -> IrkutScientificSparsePanel.open(this));
         matrix.addActionListener(e -> IrkutScientificMatrixPanel.open(project, this));
         symbolic.addActionListener(e -> IrkutScientificSymbolicPanel.open(project, this));
+        units.addActionListener(e -> IrkutScientificUnitsPanel.open(project,this));
         var filters = new JPanel(new GridLayout(0, 1, 4, 4));
         var search = new JPanel(new BorderLayout(4, 0));
         search.add(query, BorderLayout.CENTER);
@@ -176,6 +177,7 @@ public final class IrkutScientificWorkspacePanel extends JPanel {
         sparse.setText(msg("science.sparse.title"));
         matrix.setText(msg("science.matrix.title"));
         symbolic.setText(msg("science.symbolic.title"));
+        units.setText(msg("science.units.title"));
         refresh.setText(msg("workspace.refresh"));
         open.setText(msg("science.catalog.open"));
         query.getEmptyText().setText(msg("science.catalog.search"));

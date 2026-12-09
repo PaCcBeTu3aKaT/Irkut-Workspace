@@ -43,11 +43,27 @@ final class IrkutScientificSession implements AutoCloseable {
         var artifact = function.artifact().toAbsolutePath().normalize();
         var allowed = functions.stream().filter(f -> f.artifact().toAbsolutePath().normalize().equals(artifact))
                 .collect(Collectors.toUnmodifiableSet());
-        int required = IrkutScientificSdk.requiredVersion(new IrkutScientificSdk.Function(function.owner(),
-                function.name(), 0, function.artifact()));
+        return start(function.owner(),function.artifact(),catalog,configuredJava,allowed);
+    }
+
+    static IrkutScientificSession openUnits(IrkutSdkCatalog.Catalog catalog,String configuredJava)
+            throws IOException,InterruptedException {
+        var type=catalog.types().get(IrkutScientificWire.UNITS_OWNER);
+        if(type==null || !catalog.artifacts().contains(type.artifact()) ||
+                !catalog.types().containsKey("иркут.физика.Единица") ||
+                !catalog.types().containsKey("иркут.физика.Величина"))
+            throw new IllegalArgumentException("Unit SDK not installed");
+        return start(type.qualifiedName(),type.artifact(),catalog,configuredJava,Set.of());
+    }
+
+    private static IrkutScientificSession start(String owner,Path artifact,IrkutSdkCatalog.Catalog catalog,
+                                                String configuredJava,Set<IrkutScientificTypedSdk.Function> allowed)
+            throws IOException,InterruptedException {
+        int required = IrkutScientificSdk.requiredVersion(new IrkutScientificSdk.Function(owner,
+                "", 0, artifact));
         var java = IrkutJavaExecutable.find(configuredJava, required, null);
         if (java == null) throw new IOException("Compatible JDK not found");
-        var paths = IrkutScientificRuntime.classpath(function.artifact(), catalog.artifacts());
+        var paths = IrkutScientificRuntime.classpath(artifact, catalog.artifacts());
         for (Path path : paths) {
             if (!Files.isRegularFile(path) || path.toString().contains(File.pathSeparator))
                 throw new IOException("Invalid SDK classpath");
@@ -150,6 +166,36 @@ final class IrkutScientificSession implements AutoCloseable {
             close();
             throw ex;
         }
+    }
+
+    record UnitsResult(double si,String dimension,boolean absolute,boolean hasTarget,double converted,String symbol) {}
+
+    synchronized UnitsResult units(String operation,String a,double x,String b,double y,String target,int exponent)
+            throws IOException,InterruptedException {
+        if(closed)throw new IOException("Scientific session closed");
+        if(!allowed.isEmpty())throw new IllegalArgumentException("Not a unit session");
+        try {
+            try(var out=new DataOutputStream(Files.newOutputStream(pending))){
+                out.writeInt(IrkutScientificWire.UNITS_MAGIC);
+                for(String value:List.of(operation,a,b,target))IrkutScientificWire.writeValue(out,String.class,value);
+                out.writeDouble(x);out.writeDouble(y);out.writeInt(exponent);
+            }
+            Files.move(pending,request,StandardCopyOption.ATOMIC_MOVE);
+            await(result);
+            UnitsResult value=null;
+            String error=null;
+            try(var in=new DataInputStream(Files.newInputStream(result))){
+                IrkutScientificWire.readMagic(in);
+                if(in.readBoolean())value=new UnitsResult(in.readDouble(),
+                        (String)IrkutScientificWire.readValue(in,String.class),in.readBoolean(),
+                        in.readBoolean(),in.readDouble(),(String)IrkutScientificWire.readValue(in,String.class));
+                else error=(String)IrkutScientificWire.readValue(in,String.class);
+                IrkutScientificWire.requireEnd(in);
+            }
+            Files.delete(result);
+            if(error!=null)throw new IllegalArgumentException("SDK: "+error);
+            return value;
+        }catch(IOException|InterruptedException ex){close();throw ex;}
     }
 
     private void await(Path file) throws IOException, InterruptedException {
